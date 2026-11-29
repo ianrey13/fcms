@@ -43,15 +43,15 @@ import {
     Eye,
     Play,
     Square,
-    Lightbulb,   // ✅ GIDUGANG PARA SA INSIGHTS
-    TrendingUp,  // ✅ GIDUGANG PARA SA INSIGHTS
-    Users,       // ✅ GIDUGANG PARA SA INSIGHTS
+    Lightbulb,
+    TrendingUp,
+    Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea"; 
+import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { toast } from "react-hot-toast";
 import { cn } from "@/lib/utils";
@@ -184,7 +184,7 @@ const MapBounds = ({ coords }) => {
 
 const ReplayMarker = ({ segments, replayIndex, icon }) => {
     const map = useMap();
-    
+
     const getReplayPosition = () => {
         let count = 0;
         for (let seg of segments) {
@@ -208,11 +208,11 @@ const ReplayMarker = ({ segments, replayIndex, icon }) => {
 };
 
 const SEGMENT_COLORS = [
-    "#3b82f6", 
-    "#8b5cf6", 
-    "#10b981", 
-    "#f59e0b", 
-    "#ef4444", 
+    "#3b82f6",
+    "#8b5cf6",
+    "#10b981",
+    "#f59e0b",
+    "#ef4444",
 ];
 
 // ============================================
@@ -242,7 +242,7 @@ const GsoDashboard = () => {
     const [loadingRoute, setLoadingRoute] = useState(false);
     const [isReplaying, setIsReplaying] = useState(false);
     const [replayIndex, setReplayIndex] = useState(0);
-    const [replaySpeed, setReplaySpeed] = useState(1); 
+    const [replaySpeed, setReplaySpeed] = useState(1);
     const replayIntervalRef = useRef(null);
 
     const fetchAllData = useCallback(() => {
@@ -305,7 +305,7 @@ const GsoDashboard = () => {
                     if (["cancelled", "rejected", "returned_for_revision"].includes(status)) {
                         return false;
                     }
-                    return true; 
+                    return true;
                 });
             },
         });
@@ -387,14 +387,20 @@ const GsoDashboard = () => {
     const utilizationPct =
         totalVehicles > 0 ? Math.round((inUse / totalVehicles) * 100) : 0;
 
+    // ✅ Only in_transit / paused trips (for override)
+    const inTransitTrips = useMemo(
+        () => activeTrips.filter((t) => t.status === "in_transit" || t.status === "paused"),
+        [activeTrips],
+    );
+
     const recentTrips = useMemo(() => {
         return [...allTrips]
             .sort((a, b) => {
                 const dateA = new Date(a.created_at || a.trip_date || a.submitted_at || 0).getTime();
                 const dateB = new Date(b.created_at || b.trip_date || b.submitted_at || 0).getTime();
-                return dateB - dateA; 
+                return dateB - dateA;
             })
-            .slice(0, 5); 
+            .slice(0, 5);
     }, [allTrips]);
 
     const filteredVehicles = useMemo(() => {
@@ -415,14 +421,13 @@ const GsoDashboard = () => {
                         .includes(lower),
             );
         }
-        return result.slice(0, 5); 
+        return result.slice(0, 5);
     }, [vehicles, searchTerm, deptFilter]);
 
-        // ✅ SMART INSIGHTS CALCULATION (Gi-update)
+    // ✅ SMART INSIGHTS CALCULATION
     const smartInsights = useMemo(() => {
         if (allTrips.length === 0) return null;
 
-        // 1. Busiest Vehicle
         const vehicleCounts = {};
         allTrips.forEach(t => {
             if (t.vehicle?.plate_number) {
@@ -438,7 +443,6 @@ const GsoDashboard = () => {
             }
         });
 
-        // 2. Top Driver
         const driverCounts = {};
         allTrips.forEach(t => {
             const driverName = t.driver_name || t.driver?.user?.full_name;
@@ -455,10 +459,8 @@ const GsoDashboard = () => {
             }
         });
 
-        // ✅ 3. FUEL CONSUMPTION PER DEPARTMENT (Bag-o)
         const deptFuel = {};
         allTrips.forEach(t => {
-            // Gamit lang ang mga trip nga naay nadagan nga distance
             if (t.status === 'closed' || t.status === 'completed' || t.status === 'pending_gso_validation') {
                 const deptName = t.department?.department_name || "Unknown";
                 const liters = parseFloat(t.actual_fuel_used) || 0;
@@ -466,7 +468,7 @@ const GsoDashboard = () => {
                 deptFuel[deptName] += liters;
             }
         });
-        
+
         let topFuelDept = "N/A";
         let maxFuelUsed = 0;
         Object.entries(deptFuel).forEach(([dept, liters]) => {
@@ -490,28 +492,28 @@ const GsoDashboard = () => {
 
     const vehicleLedgerBalances = useMemo(() => {
         const balances = {};
-        
+
         vehicles.forEach(v => {
             const vehicleTrips = allTrips
-                .filter(t => 
+                .filter(t =>
                     t.vehicle?.plate_number === v.plate_number &&
                     !['cancelled', 'rejected', 'returned_for_revision', 'pending_mayors_office'].includes(t.status)
                 )
                 .map(trip => {
-                    const rawFuelIn = 
+                    const rawFuelIn =
                         trip.gasSlip?.fuelReceipt?.liters_availed ??
                         trip.gas_slip?.fuel_receipt?.liters_availed ??
                         trip.liters_availed;
 
                     const hasFuelInput = rawFuelIn !== undefined && rawFuelIn !== null && rawFuelIn !== "";
                     const fuelIn = hasFuelInput ? toNum(rawFuelIn) : null;
-                    
+
                     const isCompleted = ['completed', 'pending_gso_validation', 'closed'].includes(trip.status);
                     const distance = isCompleted ? toNum(trip.actual_distance_km || trip.gps_distance_km) : 0;
-                    
+
                     let efficiency = toNum(v.reference_efficiency) || 10;
                     if (efficiency < 6 || efficiency > 20) efficiency = 10;
-                    
+
                     const fuelOut = distance > 0 ? (distance / efficiency) : 0;
 
                     return {
@@ -530,16 +532,16 @@ const GsoDashboard = () => {
 
             const initialRaw = v.initial_estimated_fuel;
             const hasInitial = initialRaw !== undefined && initialRaw !== null && initialRaw !== '';
-            
-            let prev = hasInitial 
-                ? toNum(initialRaw) 
+
+            let prev = hasInitial
+                ? toNum(initialRaw)
                 : toNum(v.current_fuel_balance) - vehicleTrips.reduce((s, r) => s + (r.fuelIn ?? 0), 0) + vehicleTrips.reduce((s, r) => s + r.fuelOut, 0);
 
             vehicleTrips.forEach(r => {
                 prev = prev + (r.fuelIn ?? 0) - r.fuelOut;
             });
 
-            balances[v.vehicle_id] = Math.max(0, prev); 
+            balances[v.vehicle_id] = Math.max(0, prev);
         });
 
         return balances;
@@ -564,7 +566,7 @@ const GsoDashboard = () => {
                 ) ||
                 trip.vehicle;
 
-            const rawFuelIn = 
+            const rawFuelIn =
                 trip.gasSlip?.fuelReceipt?.liters_availed ??
                 trip.gas_slip?.fuel_receipt?.liters_availed ??
                 trip.liters_availed;
@@ -585,7 +587,7 @@ const GsoDashboard = () => {
 
             let efficiency = toNum(vehicle?.reference_efficiency) || 10;
             if (efficiency < 6 || efficiency > 20) {
-                efficiency = 10; 
+                efficiency = 10;
             }
 
             const rawFuelOut = distance > 0 ? distance / efficiency : 0;
@@ -683,7 +685,7 @@ const GsoDashboard = () => {
         setReplayIndex(0);
 
         try {
-            const tripId = trip.displayId || trip.id || trip.trip_ticket_id;
+            const tripId = trip.displayId || trip.id || trip.trip_ticket_id || trip.trip_id;
             if (!tripId) throw new Error("Invalid Trip ID");
 
             const res = await gpsAPI.getTripRoute(tripId);
@@ -738,13 +740,13 @@ const GsoDashboard = () => {
 
         const flatWithBreaks = [];
         segmentsData.forEach((seg, i) => {
-            if (i > 0) flatWithBreaks.push(null); 
+            if (i > 0) flatWithBreaks.push(null);
             flatWithBreaks.push(...seg.coords);
         });
 
         let currentIdx = 0;
         const intervalTime = 200 / currentSpeed;
-        
+
         replayIntervalRef.current = setInterval(() => {
             currentIdx++;
             if (currentIdx >= flatWithBreaks.length) {
@@ -755,9 +757,9 @@ const GsoDashboard = () => {
                 setHasWatchedReplay(true);
                 return;
             }
-            
+
             if (flatWithBreaks[currentIdx] === null) {
-                return; 
+                return;
             }
             setReplayIndex(currentIdx);
         }, intervalTime);
@@ -791,8 +793,8 @@ const GsoDashboard = () => {
             const { segments, coords } = await loadRoute(trip);
 
             if (coords.length >= 2) {
-                const replayData = segments.length > 0 
-                    ? segments 
+                const replayData = segments.length > 0
+                    ? segments
                     : [{ coords }];
                 setTimeout(() => startReplay(replayData, replaySpeed), 500);
             } else {
@@ -807,12 +809,12 @@ const GsoDashboard = () => {
         async (trip) => {
             setDetailTicket(trip);
             setShowDetailDialog(true);
-            
+
             const { segments, coords } = await loadRoute(trip);
 
             if (coords.length >= 2) {
-                const replayData = segments.length > 0 
-                    ? segments 
+                const replayData = segments.length > 0
+                    ? segments
                     : [{ coords }];
                 setTimeout(() => startReplay(replayData, replaySpeed), 500);
             } else {
@@ -825,7 +827,7 @@ const GsoDashboard = () => {
     const handleOpenOverrideDialog = (trip) => {
         setOverrideTicket(trip);
         setOverrideData({
-            manual_distance_km: trip.actual_distance_km || trip.distanceKm || "",
+            manual_distance_km: trip.actual_distance_km || trip.distanceKm || trip.actual_distance || "",
             override_reason: "",
         });
         setShowOverrideDialog(true);
@@ -836,7 +838,11 @@ const GsoDashboard = () => {
             return toast.error("Please provide a reason for the manual override.");
         }
 
-        const ticketId = overrideTicket?.displayId || overrideTicket?.id || overrideTicket?.trip_ticket_id;
+        const ticketId =
+            overrideTicket?.displayId ||
+            overrideTicket?.id ||
+            overrideTicket?.trip_ticket_id ||
+            overrideTicket?.trip_id;
         forceCompleteMutation.mutate({
             ticketId,
             data: {
@@ -932,8 +938,8 @@ const GsoDashboard = () => {
                     onClick={() => handleChangeSpeed(speed)}
                     className={cn(
                         "px-2 py-1 text-[10px] font-bold rounded transition-colors",
-                        replaySpeed === speed 
-                            ? "bg-blue-600 text-white" 
+                        replaySpeed === speed
+                            ? "bg-blue-600 text-white"
                             : "text-slate-400 hover:text-white hover:bg-slate-700"
                     )}
                 >
@@ -976,7 +982,7 @@ const GsoDashboard = () => {
                                 variant="outline"
                                 className="bg-white/10 border-white/20 text-white hover:bg-white/20 rounded-xl h-10 px-4"
                             >
-                                <RefreshCw className={cn("h-4 w-4 mr-2", (vehiclesLoading || activeTripsLoading) && "animate-spin")} /> 
+                                <RefreshCw className={cn("h-4 w-4 mr-2", (vehiclesLoading || activeTripsLoading) && "animate-spin")} />
                                 Refresh
                             </Button>
                             <Button
@@ -989,7 +995,7 @@ const GsoDashboard = () => {
                     </div>
                 </div>
 
-                                {/* ✅ SMART INSIGHTS SECTION */}
+                {/* ✅ SMART INSIGHTS SECTION */}
                 {smartInsights && (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                         <Card className="bg-gradient-to-r from-blue-900/20 to-slate-900/40 border border-blue-500/20 rounded-2xl shadow-lg">
@@ -1031,7 +1037,6 @@ const GsoDashboard = () => {
                             </CardContent>
                         </Card>
 
-                        {/* ✅ BAG-O NGA CARD PARA SA FUEL CONSUMPTION */}
                         <Card className="bg-gradient-to-r from-orange-900/20 to-slate-900/40 border border-orange-500/20 rounded-2xl shadow-lg">
                             <CardContent className="p-4 flex items-center gap-4">
                                 <div className="p-3 bg-orange-500/20 rounded-xl">
@@ -1139,7 +1144,7 @@ const GsoDashboard = () => {
                                             const currentFuel = vehicleLedgerBalances[v.vehicle_id] !== undefined ? vehicleLedgerBalances[v.vehicle_id] : toNum(v.current_fuel_balance);
                                             const tankCap = toNum(v.tank_capacity) || 60;
                                             const fuelPct = tankCap > 0 ? Math.min(100, Math.max(0, (currentFuel / tankCap) * 100)) : 0;
-                                            
+
                                             return (
                                                 <tr key={v.vehicle_id} className="hover:bg-[#1a2235] transition-colors">
                                                     <td className="px-3 py-3">
@@ -1168,8 +1173,9 @@ const GsoDashboard = () => {
                     </Card>
                 </div>
 
-                {/* 4. VEHICLE UTILIZATION & RECENT TRIPS */}
+                {/* 4. ACTIVE TRIPS & RECENT TRIPS */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    {/* ✅ ACTIVE TRIPS with OVERRIDE button only for in_transit/paused */}
                     <Card className="bg-[#121829] border-slate-800 shadow-lg p-4">
                         <h3 className="font-bold text-white mb-4 flex items-center gap-2">
                             <Activity className="h-4 w-4 text-blue-500" /> Vehicle Utilization
@@ -1193,16 +1199,32 @@ const GsoDashboard = () => {
                                 <thead className="text-slate-500 border-b border-slate-800">
                                     <tr>
                                         <th className="pb-2 font-medium">Vehicle</th>
-                                        <th className="pb-2 font-medium text-right">Destination</th>
+                                        <th className="pb-2 font-medium">Destination</th>
+                                        <th className="pb-2 font-medium text-right">Action</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-800/50">
-                                    {activeTrips.slice(0, 3).map((trip, idx) => (
-                                        <tr key={idx}>
-                                            <td className="py-2 text-white truncate max-w-[100px]">{trip.vehicle?.vehicle_model}</td>
-                                            <td className="py-2 text-right text-slate-300 truncate max-w-[100px]">{trip.destination || "N/A"}</td>
-                                        </tr>
-                                    ))}
+                                    {inTransitTrips.length === 0 ? (
+                                        <tr><td colSpan={3} className="py-3 text-center text-slate-500">No in-transit or paused trips.</td></tr>
+                                    ) : (
+                                        inTransitTrips.slice(0, 5).map((trip, idx) => (
+                                            <tr key={trip.trip_id || idx}>
+                                                <td className="py-2 text-white truncate max-w-[100px]">{trip.vehicle?.vehicle_model}</td>
+                                                <td className="py-2 text-slate-300 truncate max-w-[100px]">{trip.destination || "N/A"}</td>
+                                                <td className="py-2 text-right">
+                                                    {/* ✅ OVERRIDE button only appears for in_transit/paused */}
+                                                    <Button
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        onClick={() => handleOpenOverrideDialog(trip)}
+                                                        className="h-7 px-2 text-[10px] text-amber-400 hover:text-amber-300 hover:bg-amber-600/10"
+                                                    >
+                                                        <Wrench className="h-3 w-3 mr-1" /> Override
+                                                    </Button>
+                                                </td>
+                                            </tr>
+                                        ))
+                                    )}
                                 </tbody>
                             </table>
                         </div>
@@ -1240,7 +1262,7 @@ const GsoDashboard = () => {
                     </Card>
                 </div>
 
-                {/* 5. PENDING VALIDATION TABLE */}
+                {/* 5. PENDING VALIDATION TABLE — NO OVERRIDE BUTTON */}
                 <Card className="bg-[#121829] border-slate-800 shadow-lg">
                     <CardHeader className="border-b border-slate-800 pb-4">
                         <div className="flex items-center justify-between">
@@ -1283,21 +1305,13 @@ const GsoDashboard = () => {
                                                 <td className="px-4 py-3 text-right font-bold text-white">{trip.actual_distance_km || 0}</td>
                                                 <td className="px-4 py-3 text-center">
                                                     <div className="flex gap-2 justify-center">
+                                                        {/* ✅ ONLY Validate button — NO Override */}
                                                         <Button
                                                             size="sm"
                                                             onClick={() => handleOpenValidateDialog(trip)}
                                                             className="bg-emerald-600 hover:bg-emerald-700 h-8 px-3 text-xs"
                                                         >
                                                             <Check className="h-3.5 w-3.5 mr-1" /> Validate
-                                                        </Button>
-                                                        {/* ✅ OVERRIDE BUTTON */}
-                                                        <Button
-                                                            size="sm"
-                                                            onClick={() => handleOpenOverrideDialog(trip)}
-                                                            variant="outline"
-                                                            className="border-amber-600 text-amber-400 hover:bg-amber-600/20 h-8 px-3 text-xs"
-                                                        >
-                                                            <Wrench className="h-3.5 w-3.5 mr-1" /> Override
                                                         </Button>
                                                     </div>
                                                 </td>
@@ -1310,7 +1324,7 @@ const GsoDashboard = () => {
                     </CardContent>
                 </Card>
 
-                {/* 6. FUEL LEDGER TABLE (READ-ONLY) */}
+                {/* 6. FUEL LEDGER TABLE (READ-ONLY) — NO FORCE BUTTON */}
                 <Card className="bg-[#121829] border-slate-800 shadow-lg">
                     <CardHeader className="border-b border-slate-800 pb-4">
                         <div className="flex items-center justify-between">
@@ -1355,6 +1369,7 @@ const GsoDashboard = () => {
                                                 <td className="px-4 py-3 text-right font-bold text-white">{computed.balance}</td>
                                                 <td className="px-4 py-3 text-center">
                                                     <div className="flex gap-2 justify-center">
+                                                        {/* ✅ ONLY View button — NO Force/Override */}
                                                         <Button
                                                             size="sm"
                                                             variant="ghost"
@@ -1363,16 +1378,6 @@ const GsoDashboard = () => {
                                                         >
                                                             <Eye className="h-3.5 w-3.5 mr-1" /> View
                                                         </Button>
-                                                        {(computed.status === 'in_transit' || computed.status === 'paused' || computed.status === 'acknowledged' || computed.status === 'funds_issued') && (
-                                                            <Button
-                                                                size="sm"
-                                                                variant="ghost"
-                                                                onClick={() => handleOpenOverrideDialog(computed)}
-                                                                className="h-8 px-2 text-xs text-amber-400 hover:text-amber-300 hover:bg-amber-600/10"
-                                                            >
-                                                                <Wrench className="h-3.5 w-3.5 mr-1" /> Force
-                                                            </Button>
-                                                        )}
                                                     </div>
                                                 </td>
                                             </tr>
@@ -1391,7 +1396,7 @@ const GsoDashboard = () => {
                             <h2 className="text-lg font-bold flex items-center gap-2">
                                 <Wrench className="h-5 w-5 text-amber-500" /> Manual Override
                             </h2>
-                            
+
                             <div className="bg-amber-500/10 border border-amber-500/20 p-3 rounded-lg text-xs text-amber-200">
                                 <p>This will force-complete the trip. Use this only if the driver's GPS failed or the phone lost battery.</p>
                             </div>
@@ -1486,8 +1491,7 @@ const GsoDashboard = () => {
                                 ) : (
                                     <div className="flex items-center justify-center h-full text-slate-500">No route data available</div>
                                 )}
-                                
-                                {/* ✅ REPLAY CONTROLS INSIDE MAP */}
+
                                 {routeCoordinates.length > 0 && (
                                     <div className="absolute bottom-4 left-4 right-4 flex items-center justify-between z-[400]">
                                         <Button
@@ -1498,7 +1502,7 @@ const GsoDashboard = () => {
                                             {isReplaying ? <Square className="h-4 w-4 mr-1" /> : <Play className="h-4 w-4 mr-1" />}
                                             {isReplaying ? "Stop" : "Replay"}
                                         </Button>
-                                        
+
                                         {renderReplayControls()}
                                     </div>
                                 )}
@@ -1517,7 +1521,6 @@ const GsoDashboard = () => {
                                         const ticketId = selectedTicket?.displayId || selectedTicket?.id || selectedTicket?.trip_ticket_id;
                                         if (ticketId) validateMutation.mutate({ ticketId });
                                     }}
-                                    // ✅ DILI NA MAGHULAT SA REPLAY
                                     disabled={validateMutation.isPending}
                                     className="bg-emerald-600 hover:bg-emerald-700 text-white"
                                 >
@@ -1571,7 +1574,6 @@ const GsoDashboard = () => {
                                     <div className="flex items-center justify-center h-full text-slate-500">No route data available</div>
                                 )}
 
-                                {/* ✅ REPLAY CONTROLS INSIDE MAP */}
                                 {routeCoordinates.length > 0 && (
                                     <div className="absolute bottom-4 left-4 right-4 flex items-center justify-between z-[400]">
                                         <Button
@@ -1582,7 +1584,7 @@ const GsoDashboard = () => {
                                             {isReplaying ? <Square className="h-4 w-4 mr-1" /> : <Play className="h-4 w-4 mr-1" />}
                                             {isReplaying ? "Stop" : "Replay"}
                                         </Button>
-                                        
+
                                         {renderReplayControls()}
                                     </div>
                                 )}
