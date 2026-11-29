@@ -43,12 +43,15 @@ import {
     Eye,
     Play,
     Square,
+    Lightbulb,   // ✅ GIDUGANG PARA SA INSIGHTS
+    TrendingUp,  // ✅ GIDUGANG PARA SA INSIGHTS
+    Users,       // ✅ GIDUGANG PARA SA INSIGHTS
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea"; // ✅ ADDED
+import { Textarea } from "@/components/ui/textarea"; 
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { toast } from "react-hot-toast";
 import { cn } from "@/lib/utils";
@@ -239,7 +242,7 @@ const GsoDashboard = () => {
     const [loadingRoute, setLoadingRoute] = useState(false);
     const [isReplaying, setIsReplaying] = useState(false);
     const [replayIndex, setReplayIndex] = useState(0);
-    const [replaySpeed, setReplaySpeed] = useState(1); // ✅ ADDED
+    const [replaySpeed, setReplaySpeed] = useState(1); 
     const replayIntervalRef = useRef(null);
 
     const fetchAllData = useCallback(() => {
@@ -389,7 +392,7 @@ const GsoDashboard = () => {
             .sort((a, b) => {
                 const dateA = new Date(a.created_at || a.trip_date || a.submitted_at || 0).getTime();
                 const dateB = new Date(b.created_at || b.trip_date || b.submitted_at || 0).getTime();
-                return dateB - dateA; // Latest first
+                return dateB - dateA; 
             })
             .slice(0, 5); 
     }, [allTrips]);
@@ -414,6 +417,57 @@ const GsoDashboard = () => {
         }
         return result.slice(0, 5); 
     }, [vehicles, searchTerm, deptFilter]);
+
+    // ✅ SMART INSIGHTS CALCULATION
+    const smartInsights = useMemo(() => {
+        if (allTrips.length === 0) return null;
+
+        // 1. Kalkulahin ang pinaka-busy nga sakyanan
+        const vehicleCounts = {};
+        allTrips.forEach(t => {
+            if (t.vehicle?.plate_number) {
+                vehicleCounts[t.vehicle.plate_number] = (vehicleCounts[t.vehicle.plate_number] || 0) + 1;
+            }
+        });
+        let busiestVehicle = "N/A";
+        let maxVehicleTrips = 0;
+        Object.entries(vehicleCounts).forEach(([plate, count]) => {
+            if (count > maxVehicleTrips) {
+                maxVehicleTrips = count;
+                busiestVehicle = plate;
+            }
+        });
+
+        // 2. Kalkulahin ang pinaka-active nga driver
+        const driverCounts = {};
+        allTrips.forEach(t => {
+            const driverName = t.driver_name || t.driver?.user?.full_name;
+            if (driverName) {
+                driverCounts[driverName] = (driverCounts[driverName] || 0) + 1;
+            }
+        });
+        let topDriver = "N/A";
+        let maxDriverTrips = 0;
+        Object.entries(driverCounts).forEach(([name, count]) => {
+            if (count > maxDriverTrips) {
+                maxDriverTrips = count;
+                topDriver = name;
+            }
+        });
+
+        // 3. Tasks needing attention
+        const pendingCount = pendingValidation.length;
+        const activeCount = activeTrips.length;
+
+        return {
+            busiestVehicle,
+            maxVehicleTrips,
+            topDriver,
+            maxDriverTrips,
+            pendingCount,
+            activeCount
+        };
+    }, [allTrips, pendingValidation, activeTrips]);
 
     const vehicleLedgerBalances = useMemo(() => {
         const balances = {};
@@ -662,7 +716,6 @@ const GsoDashboard = () => {
         }
         setIsReplaying(true);
         setReplayIndex(0);
-        // hasWatchedReplay removed as requirement
 
         const flatWithBreaks = [];
         segmentsData.forEach((seg, i) => {
@@ -917,6 +970,50 @@ const GsoDashboard = () => {
                     </div>
                 </div>
 
+                {/* ✅ SMART INSIGHTS SECTION */}
+                {smartInsights && (
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <Card className="bg-gradient-to-r from-blue-900/20 to-slate-900/40 border border-blue-500/20 rounded-2xl shadow-lg">
+                            <CardContent className="p-4 flex items-center gap-4">
+                                <div className="p-3 bg-blue-500/20 rounded-xl">
+                                    <Car className="h-5 w-5 text-blue-400" />
+                                </div>
+                                <div>
+                                    <p className="text-[10px] text-blue-300 font-bold uppercase tracking-wider mb-1">Busiest Vehicle</p>
+                                    <p className="text-sm font-bold text-white truncate">{smartInsights.busiestVehicle}</p>
+                                    <p className="text-xs text-slate-400">{smartInsights.maxVehicleTrips} trips logged</p>
+                                </div>
+                            </CardContent>
+                        </Card>
+
+                        <Card className="bg-gradient-to-r from-emerald-900/20 to-slate-900/40 border border-emerald-500/20 rounded-2xl shadow-lg">
+                            <CardContent className="p-4 flex items-center gap-4">
+                                <div className="p-3 bg-emerald-500/20 rounded-xl">
+                                    <Users className="h-5 w-5 text-emerald-400" />
+                                </div>
+                                <div>
+                                    <p className="text-[10px] text-emerald-300 font-bold uppercase tracking-wider mb-1">Top Driver</p>
+                                    <p className="text-sm font-bold text-white truncate">{smartInsights.topDriver}</p>
+                                    <p className="text-xs text-slate-400">{smartInsights.maxDriverTrips} trips handled</p>
+                                </div>
+                            </CardContent>
+                        </Card>
+
+                        <Card className="bg-gradient-to-r from-amber-900/20 to-slate-900/40 border border-amber-500/20 rounded-2xl shadow-lg">
+                            <CardContent className="p-4 flex items-center gap-4">
+                                <div className="p-3 bg-amber-500/20 rounded-xl">
+                                    <Lightbulb className="h-5 w-5 text-amber-400" />
+                                </div>
+                                <div>
+                                    <p className="text-[10px] text-amber-300 font-bold uppercase tracking-wider mb-1">Needs Attention</p>
+                                    <p className="text-sm font-bold text-white">{smartInsights.pendingCount} Pending Validations</p>
+                                    <p className="text-xs text-slate-400">{smartInsights.activeCount} active trips right now</p>
+                                </div>
+                            </CardContent>
+                        </Card>
+                    </div>
+                )}
+
                 {/* 2. STATS CARDS */}
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                     <Card className="bg-[#121829] border-slate-800 shadow-lg">
@@ -1158,7 +1255,7 @@ const GsoDashboard = () => {
                                                             onClick={() => handleOpenValidateDialog(trip)}
                                                             className="bg-emerald-600 hover:bg-emerald-700 h-8 px-3 text-xs"
                                                         >
-                                                            <Check className="h-3.5 w-3.5 mr-1" /> Review & Validate
+                                                            <Check className="h-3.5 w-3.5 mr-1" /> Validate
                                                         </Button>
                                                         {/* ✅ OVERRIDE BUTTON */}
                                                         <Button
@@ -1233,7 +1330,6 @@ const GsoDashboard = () => {
                                                         >
                                                             <Eye className="h-3.5 w-3.5 mr-1" /> View
                                                         </Button>
-                                                        {/* ✅ OVERRIDE FOR STUCK TRIPS */}
                                                         {(computed.status === 'in_transit' || computed.status === 'paused' || computed.status === 'acknowledged' || computed.status === 'funds_issued') && (
                                                             <Button
                                                                 size="sm"
