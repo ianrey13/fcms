@@ -93,9 +93,14 @@ export const gsoAPI = {
 
     
   },
+
+
 getActivityLogs: (params) => cachedApi.get('/gso/activity-logs', { params }),
   // Completed Trips
   getCompletedTrips: (params) => cachedApi.get("/admin/completed-trips", { params }),
+
+  //trip override
+    forceCompleteTrip: (id, data) => uncachedApi.post(`/gso/trips/${id}/force-complete`, data),
 
   // GPS
   getTripsWithGPS: (params) => cachedApi.get("/gso/trips/with-gps", { params }),

@@ -233,6 +233,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::get('/cancelled-trips', [GsoController::class, 'getCancelledTrips']);
         Route::post('/trips/{id}/cancel', [GsoController::class, 'cancelTrip']);
 
+        //trip override
+        Route::post('trips/{id}/force-complete', [GsoController::class, 'forceCompleteTrip']);
+
 
         // Gas Slip placeholder tickets
         Route::get('pending-gas-slips', [GsoController::class, 'getPendingGasSlipTickets']);

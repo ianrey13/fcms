@@ -793,7 +793,7 @@ class GsoController extends Controller
         }
     }
 
-      /**
+    /**
      * Get all fuel receipts (list for GSO admin view)
      * GET /api/admin/fuel-receipts
      */
@@ -843,14 +843,14 @@ class GsoController extends Controller
                 if ($r->receipt_url && !str_starts_with($r->receipt_url, 'http')) {
                     $r->receipt_url = asset($r->receipt_url);
                 }
-                
+
                 // ✅ NO NEW MIGRATIONS LOGIC
                 // DO Status: Base sa verification_status column
                 $r->do_verification_status = ($r->verification_status === 'verified') ? 'verified' : 'pending';
-                
+
                 // GSO Status: Base sa kung naay liters_availed
                 $r->gso_validation_status = ($r->liters > 0) ? 'verified' : 'pending';
-                
+
                 return $r;
             });
 
@@ -920,7 +920,7 @@ class GsoController extends Controller
         }
     }
 
-       /**
+    /**
      * Validate and Close a Trip
      */
     public function validateTrip(Request $request, $id)
@@ -951,7 +951,7 @@ class GsoController extends Controller
             // Ang importante kay naay Liters nga gi-input ang GSO.
             if ($receipt->liters_availed === null || (float) $receipt->liters_availed <= 0) {
                 return response()->json([
-                    'success' => false, 
+                    'success' => false,
                     'message' => 'Cannot validate: Fuel liters have not been recorded yet. Please input the liters first before validating.'
                 ], 422);
             }
@@ -1342,8 +1342,8 @@ class GsoController extends Controller
         }
     }
 
-     
-    
+
+
 
 
 
@@ -1528,5 +1528,104 @@ class GsoController extends Controller
                 'status'             => $ticket->status,
             ],
         ]);
+    }
+
+    /**
+     *  MANUAL OVERRIDE: GSO force-completes a trip
+     * Para sa mga scenario nga walay internet o na-lowbat ang phone sa driver.
+     */
+    public function forceCompleteTrip(Request $request, $id)
+    {
+        try {
+            $user = $request->user();
+
+            if (!$user->isGsoOffice()) {
+                return response()->json(['message' => 'Unauthorized'], 403);
+            }
+
+            $validator = Validator::make($request->all(), [
+                'manual_distance_km' => 'nullable|numeric|min:0',
+                'override_reason'    => 'required|string|max:500',
+            ]);
+
+            if ($validator->fails()) {
+                return response()->json(['errors' => $validator->errors()], 422);
+            }
+
+            $ticket = TripTicket::with('gasSlip.fuelReceipt')->find($id);
+
+            if (!$ticket) {
+                return response()->json(['success' => false, 'message' => 'Ticket not found'], 404);
+            }
+
+            // Pwede i-force complete kung in_transit, acknowledged, funds_issued, o paused
+            if (!in_array($ticket->status, ['in_transit', 'paused', 'acknowledged', 'funds_issued'])) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Cannot force complete. Trip is already ' . $ticket->status
+                ], 400);
+            }
+
+            DB::beginTransaction();
+
+            // 1. I-update ang Trip History (closure)
+            $currentSegment = TripHistory::where('trip_ticket_id', $id)
+                ->where('status', 'in_progress')
+                ->first();
+
+            if ($currentSegment) {
+                $currentSegment->ended_at = now();
+                if ($request->filled('manual_distance_km')) {
+                    $currentSegment->distance_km = $request->manual_distance_km;
+                }
+                $currentSegment->status = 'completed';
+                $currentSegment->save();
+            }
+
+            // 2. I-save ang Manual Distance (kung gi-override ni GSO)
+            if ($request->filled('manual_distance_km')) {
+                $ticket->actual_distance_km = $request->manual_distance_km;
+            } else {
+                $ticket->actual_distance_km = $ticket->computeActualDistance();
+            }
+
+            // 3. I-close na ang Trip Ticket (diritso pending_gso_validation o closed)
+            $ticket->status = 'pending_gso_validation';
+            $ticket->syncActuals();
+            $ticket->save();
+
+            // 4. I-save ang override reason sa notes (para naay audit trail)
+            if ($ticket->gasSlip) {
+                $ticket->gasSlip->reconciliation_note = "Manual Override by GSO ({$user->full_name}): " . $request->override_reason;
+                $ticket->gasSlip->save();
+            }
+
+            DB::commit();
+
+            // 5. Recalculate Fuel Balance
+            if ($ticket->vehicle) {
+                try {
+                    (new \App\Services\FuelLevelService())->recalculate($ticket->vehicle);
+                } catch (\Throwable $e) {
+                    Log::warning('Fuel recalc failed on force complete: ' . $e->getMessage());
+                }
+            }
+
+            Log::info('Trip force-completed by GSO', [
+                'trip_id' => $id,
+                'gso_id' => $user->user_id,
+                'reason' => $request->override_reason
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Trip manually completed successfully.',
+                'data' => $ticket
+            ]);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            Log::error('Force complete error: ' . $e->getMessage());
+            return response()->json(['success' => false, 'message' => 'Failed to force complete: ' . $e->getMessage()], 500);
+        }
     }
 }
