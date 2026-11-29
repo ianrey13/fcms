@@ -418,11 +418,11 @@ const GsoDashboard = () => {
         return result.slice(0, 5); 
     }, [vehicles, searchTerm, deptFilter]);
 
-    // ✅ SMART INSIGHTS CALCULATION
+        // ✅ SMART INSIGHTS CALCULATION (Gi-update)
     const smartInsights = useMemo(() => {
         if (allTrips.length === 0) return null;
 
-        // 1. Kalkulahin ang pinaka-busy nga sakyanan
+        // 1. Busiest Vehicle
         const vehicleCounts = {};
         allTrips.forEach(t => {
             if (t.vehicle?.plate_number) {
@@ -438,7 +438,7 @@ const GsoDashboard = () => {
             }
         });
 
-        // 2. Kalkulahin ang pinaka-active nga driver
+        // 2. Top Driver
         const driverCounts = {};
         allTrips.forEach(t => {
             const driverName = t.driver_name || t.driver?.user?.full_name;
@@ -455,17 +455,36 @@ const GsoDashboard = () => {
             }
         });
 
-        // 3. Tasks needing attention
-        const pendingCount = pendingValidation.length;
-        const activeCount = activeTrips.length;
+        // ✅ 3. FUEL CONSUMPTION PER DEPARTMENT (Bag-o)
+        const deptFuel = {};
+        allTrips.forEach(t => {
+            // Gamit lang ang mga trip nga naay nadagan nga distance
+            if (t.status === 'closed' || t.status === 'completed' || t.status === 'pending_gso_validation') {
+                const deptName = t.department?.department_name || "Unknown";
+                const liters = parseFloat(t.actual_fuel_used) || 0;
+                if (!deptFuel[deptName]) deptFuel[deptName] = 0;
+                deptFuel[deptName] += liters;
+            }
+        });
+        
+        let topFuelDept = "N/A";
+        let maxFuelUsed = 0;
+        Object.entries(deptFuel).forEach(([dept, liters]) => {
+            if (liters > maxFuelUsed) {
+                maxFuelUsed = liters;
+                topFuelDept = dept;
+            }
+        });
 
         return {
             busiestVehicle,
             maxVehicleTrips,
             topDriver,
             maxDriverTrips,
-            pendingCount,
-            activeCount
+            pendingCount: pendingValidation.length,
+            activeCount: activeTrips.length,
+            topFuelDept,
+            maxFuelUsed
         };
     }, [allTrips, pendingValidation, activeTrips]);
 
@@ -970,9 +989,9 @@ const GsoDashboard = () => {
                     </div>
                 </div>
 
-                {/* ✅ SMART INSIGHTS SECTION */}
+                                {/* ✅ SMART INSIGHTS SECTION */}
                 {smartInsights && (
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                         <Card className="bg-gradient-to-r from-blue-900/20 to-slate-900/40 border border-blue-500/20 rounded-2xl shadow-lg">
                             <CardContent className="p-4 flex items-center gap-4">
                                 <div className="p-3 bg-blue-500/20 rounded-xl">
@@ -1006,8 +1025,22 @@ const GsoDashboard = () => {
                                 </div>
                                 <div>
                                     <p className="text-[10px] text-amber-300 font-bold uppercase tracking-wider mb-1">Needs Attention</p>
-                                    <p className="text-sm font-bold text-white">{smartInsights.pendingCount} Pending Validations</p>
-                                    <p className="text-xs text-slate-400">{smartInsights.activeCount} active trips right now</p>
+                                    <p className="text-sm font-bold text-white">{smartInsights.pendingCount} Pending</p>
+                                    <p className="text-xs text-slate-400">{smartInsights.activeCount} active trips</p>
+                                </div>
+                            </CardContent>
+                        </Card>
+
+                        {/* ✅ BAG-O NGA CARD PARA SA FUEL CONSUMPTION */}
+                        <Card className="bg-gradient-to-r from-orange-900/20 to-slate-900/40 border border-orange-500/20 rounded-2xl shadow-lg">
+                            <CardContent className="p-4 flex items-center gap-4">
+                                <div className="p-3 bg-orange-500/20 rounded-xl">
+                                    <Fuel className="h-5 w-5 text-orange-400" />
+                                </div>
+                                <div>
+                                    <p className="text-[10px] text-orange-300 font-bold uppercase tracking-wider mb-1">Top Fuel Consumer</p>
+                                    <p className="text-sm font-bold text-white truncate">{smartInsights.topFuelDept}</p>
+                                    <p className="text-xs text-slate-400">{smartInsights.maxFuelUsed.toFixed(2)} Liters used</p>
                                 </div>
                             </CardContent>
                         </Card>
