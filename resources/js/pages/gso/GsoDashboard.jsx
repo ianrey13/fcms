@@ -43,13 +43,12 @@ import {
     Eye,
     Play,
     Square,
-    FastForward,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { Textarea } from "@/components/ui/textarea"; // ✅ ADDED
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { toast } from "react-hot-toast";
 import { cn } from "@/lib/utils";
@@ -225,7 +224,8 @@ const GsoDashboard = () => {
 
     const [selectedTicket, setSelectedTicket] = useState(null);
     const [showValidateDialog, setShowValidateDialog] = useState(false);
-    
+    const [hasWatchedReplay, setHasWatchedReplay] = useState(false);
+
     // ✅ OVERRIDE STATES
     const [overrideTicket, setOverrideTicket] = useState(null);
     const [showOverrideDialog, setShowOverrideDialog] = useState(false);
@@ -239,7 +239,7 @@ const GsoDashboard = () => {
     const [loadingRoute, setLoadingRoute] = useState(false);
     const [isReplaying, setIsReplaying] = useState(false);
     const [replayIndex, setReplayIndex] = useState(0);
-    const [replaySpeed, setReplaySpeed] = useState(1); // ✅ 1x default
+    const [replaySpeed, setReplaySpeed] = useState(1); // ✅ ADDED
     const replayIntervalRef = useRef(null);
 
     const fetchAllData = useCallback(() => {
@@ -339,7 +339,7 @@ const GsoDashboard = () => {
             queryClient.invalidateQueries({ queryKey: ["gso-dashboard-trips"] });
             setShowValidateDialog(false);
             setSelectedTicket(null);
-            handleStopReplay();
+            setHasWatchedReplay(false);
         },
         onError: (error) => {
             toast.error(
@@ -389,7 +389,7 @@ const GsoDashboard = () => {
             .sort((a, b) => {
                 const dateA = new Date(a.created_at || a.trip_date || a.submitted_at || 0).getTime();
                 const dateB = new Date(b.created_at || b.trip_date || b.submitted_at || 0).getTime();
-                return dateB - dateA;
+                return dateB - dateA; // Latest first
             })
             .slice(0, 5); 
     }, [allTrips]);
@@ -407,10 +407,12 @@ const GsoDashboard = () => {
                 (v) =>
                     v.plate_number?.toLowerCase().includes(lower) ||
                     v.vehicle_model?.toLowerCase().includes(lower) ||
-                    v.department?.department_name?.toLowerCase().includes(lower),
+                    v.department?.department_name
+                        ?.toLowerCase()
+                        .includes(lower),
             );
         }
-        return result.slice(0, 5);
+        return result.slice(0, 5); 
     }, [vehicles, searchTerm, deptFilter]);
 
     const vehicleLedgerBalances = useMemo(() => {
@@ -484,7 +486,9 @@ const GsoDashboard = () => {
         const rows = ledgerTrips.map((trip) => {
             const vehicle =
                 vehicles.find((v) => v.vehicle_id === trip.vehicle_id) ||
-                vehicles.find((v) => v.plate_number === trip.vehicle?.plate_number) ||
+                vehicles.find(
+                    (v) => v.plate_number === trip.vehicle?.plate_number,
+                ) ||
                 trip.vehicle;
 
             const rawFuelIn = 
@@ -496,26 +500,41 @@ const GsoDashboard = () => {
             const fuelIn = hasFuelInput ? toNum(rawFuelIn) : null;
 
             const status = (trip.status || "").toLowerCase();
-            const isCompleted = ["completed", "pending_gso_validation", "closed"].includes(status);
+            const isCompleted = [
+                "completed",
+                "pending_gso_validation",
+                "closed",
+            ].includes(status);
 
             const distance = isCompleted
                 ? toNum(trip.actual_distance_km || trip.gps_distance_km)
                 : 0;
 
             let efficiency = toNum(vehicle?.reference_efficiency) || 10;
-            if (efficiency < 6 || efficiency > 20) efficiency = 10; 
+            if (efficiency < 6 || efficiency > 20) {
+                efficiency = 10; 
+            }
 
             const rawFuelOut = distance > 0 ? distance / efficiency : 0;
 
             return {
                 trip,
                 vehicle,
-                vehicleKey: trip.vehicle_id ?? trip.vehicle?.vehicle_id ?? trip.vehicle?.plate_number ?? "unknown",
+                vehicleKey:
+                    trip.vehicle_id ??
+                    trip.vehicle?.vehicle_id ??
+                    trip.vehicle?.plate_number ??
+                    "unknown",
                 fuelIn: fuelIn !== null ? r2(fuelIn) : null,
                 fuelOut: r2(rawFuelOut),
                 distance,
                 efficiency,
-                sortTime: new Date(trip.created_at || trip.submitted_at || trip.trip_date || 0).getTime(),
+                sortTime: new Date(
+                    trip.created_at ||
+                        trip.submitted_at ||
+                        trip.trip_date ||
+                        0,
+                ).getTime(),
             };
         });
 
@@ -532,13 +551,19 @@ const GsoDashboard = () => {
             const totalOut = list.reduce((s, r) => s + r.fuelOut, 0);
 
             const initialRaw = first.vehicle?.initial_estimated_fuel;
-            const hasInitial = initialRaw !== undefined && initialRaw !== null && initialRaw !== "";
+            const hasInitial =
+                initialRaw !== undefined &&
+                initialRaw !== null &&
+                initialRaw !== "";
 
             let anchor;
             if (hasInitial) {
                 anchor = toNum(initialRaw);
             } else {
-                anchor = toNum(first.vehicle?.current_fuel_balance) - totalIn + totalOut;
+                anchor =
+                    toNum(first.vehicle?.current_fuel_balance) -
+                    totalIn +
+                    totalOut;
             }
 
             let prev = r2(anchor);
@@ -553,15 +578,23 @@ const GsoDashboard = () => {
             .sort((a, b) => b.sortTime - a.sortTime)
             .map((r) => ({
                 ...r.trip,
-                driver_name: r.trip.driver_name || r.trip.driver?.user?.full_name || r.trip.driver?.full_name || r.trip.driver?.name || "N/A",
+                driver_name:
+                    r.trip.driver_name ||
+                    r.trip.driver?.user?.full_name ||
+                    r.trip.driver?.full_name ||
+                    r.trip.driver?.name ||
+                    "N/A",
                 beginning: r.beginning.toFixed(2),
                 fuelIn: r.fuelIn !== null ? r.fuelIn.toFixed(2) : null,
                 fuelOut: r.fuelOut.toFixed(2),
                 distanceKm: r.distance,
                 efficiencyUsed: r.efficiency,
                 balance: r.balance.toFixed(2),
-                vehicleString: r.trip.vehicle ? `${r.trip.vehicle.vehicle_model} - ${r.trip.vehicle.plate_number}` : "N/A",
-                displayTicketNo: r.trip.ticket_number || r.trip.trip_ticket_number,
+                vehicleString: r.trip.vehicle
+                    ? `${r.trip.vehicle.vehicle_model} - ${r.trip.vehicle.plate_number}`
+                    : "N/A",
+                displayTicketNo:
+                    r.trip.ticket_number || r.trip.trip_ticket_number,
                 displayId: r.trip.id || r.trip.trip_ticket_id,
                 displayDate: r.trip.trip_date || r.trip.submitted_at,
             }));
@@ -594,7 +627,10 @@ const GsoDashboard = () => {
                     distanceKm: toNum(seg.distance_km),
                     pingCount: seg.ping_count ?? 0,
                     coords: (seg.track || [])
-                        .map((p) => [parseFloat(p.latitude), parseFloat(p.longitude)])
+                        .map((p) => [
+                            parseFloat(p.latitude),
+                            parseFloat(p.longitude),
+                        ])
                         .filter((c) => !isNaN(c[0]) && !isNaN(c[1])),
                 }))
                 .filter((seg) => seg.coords.length > 0);
@@ -626,8 +662,7 @@ const GsoDashboard = () => {
         }
         setIsReplaying(true);
         setReplayIndex(0);
-        // Optional na ang hasWatchedReplay, pero ato lang i-keep for compatibility
-        // setHasWatchedReplay(false);
+        // hasWatchedReplay removed as requirement
 
         const flatWithBreaks = [];
         segmentsData.forEach((seg, i) => {
@@ -636,7 +671,7 @@ const GsoDashboard = () => {
         });
 
         let currentIdx = 0;
-        const intervalTime = 100 / currentSpeed; // 1x = 100ms, 2x = 50ms, etc.
+        const intervalTime = 200 / currentSpeed;
         
         replayIntervalRef.current = setInterval(() => {
             currentIdx++;
@@ -675,33 +710,45 @@ const GsoDashboard = () => {
     // ============================================
     // HANDLERS
     // ============================================
-    const handleOpenValidateDialog = useCallback(async (trip) => {
-        setSelectedTicket(trip);
-        setShowValidateDialog(true);
+    const handleOpenValidateDialog = useCallback(
+        async (trip) => {
+            setSelectedTicket(trip);
+            setShowValidateDialog(true);
+            setHasWatchedReplay(false);
 
-        const { segments, coords } = await loadRoute(trip);
+            const { segments, coords } = await loadRoute(trip);
 
-        if (coords.length >= 2) {
-            const replayData = segments.length > 0 ? segments : [{ coords }];
-            setTimeout(() => startReplay(replayData, replaySpeed), 500);
-        } else {
-            toast.error("No route points available for replay.");
-        }
-    }, [loadRoute, startReplay, replaySpeed]);
+            if (coords.length >= 2) {
+                const replayData = segments.length > 0 
+                    ? segments 
+                    : [{ coords }];
+                setTimeout(() => startReplay(replayData, replaySpeed), 500);
+            } else {
+                setHasWatchedReplay(true);
+                toast.error("No route points available for replay.");
+            }
+        },
+        [loadRoute, startReplay, replaySpeed],
+    );
 
-    const handleOpenDetailDialog = useCallback(async (trip) => {
-        setDetailTicket(trip);
-        setShowDetailDialog(true);
-        
-        const { segments, coords } = await loadRoute(trip);
+    const handleOpenDetailDialog = useCallback(
+        async (trip) => {
+            setDetailTicket(trip);
+            setShowDetailDialog(true);
+            
+            const { segments, coords } = await loadRoute(trip);
 
-        if (coords.length >= 2) {
-            const replayData = segments.length > 0 ? segments : [{ coords }];
-            setTimeout(() => startReplay(replayData, replaySpeed), 500);
-        } else {
-            toast.error("No route points available for replay.");
-        }
-    }, [loadRoute, startReplay, replaySpeed]);
+            if (coords.length >= 2) {
+                const replayData = segments.length > 0 
+                    ? segments 
+                    : [{ coords }];
+                setTimeout(() => startReplay(replayData, replaySpeed), 500);
+            } else {
+                toast.error("No route points available for replay.");
+            }
+        },
+        [loadRoute, startReplay, replaySpeed],
+    );
 
     const handleOpenOverrideDialog = (trip) => {
         setOverrideTicket(trip);
@@ -735,10 +782,18 @@ const GsoDashboard = () => {
     }, []);
 
     useEffect(() => {
-        if (!showValidateDialog && !showDetailDialog) {
+        if (!showValidateDialog) {
             handleStopReplay();
         }
-    }, [showValidateDialog, showDetailDialog, handleStopReplay]);
+    }, [showValidateDialog, handleStopReplay]);
+
+    useEffect(() => {
+        if (!showDetailDialog) {
+            handleStopReplay();
+            setRouteCoordinates([]);
+            setRouteSegments([]);
+        }
+    }, [showDetailDialog, handleStopReplay]);
 
     // ============================================
     // RENDER HELPERS
@@ -753,19 +808,52 @@ const GsoDashboard = () => {
                         positions={seg.coords}
                         color={color}
                         weight={4}
-                        dashArray={seg.status === "in_progress" ? "6 6" : undefined}
+                        dashArray={
+                            seg.status === "in_progress" ? "6 6" : undefined
+                        }
                     />
                 );
             });
         }
         if (routeCoordinates.length > 0) {
-            return <Polyline positions={routeCoordinates} color="#3b82f6" weight={4} />;
+            return (
+                <Polyline
+                    positions={routeCoordinates}
+                    color="#3b82f6"
+                    weight={4}
+                />
+            );
         }
         return null;
     };
 
+    const renderSegmentBadges = () => {
+        if (routeSegments.length <= 1) return null;
+        return (
+            <div className="flex flex-wrap gap-2">
+                {routeSegments.map((seg, i) => {
+                    const color = SEGMENT_COLORS[i % SEGMENT_COLORS.length];
+                    return (
+                        <span
+                            key={`badge-${seg.historyId ?? i}`}
+                            className="text-[10px] font-bold px-2 py-1 rounded-full border"
+                            style={{
+                                color,
+                                borderColor: color,
+                                backgroundColor: color + "20",
+                            }}
+                        >
+                            Trip {seg.tripNumber} — {seg.distanceKm.toFixed(2)} km
+                            {seg.status === "in_progress" && " • in progress"}
+                        </span>
+                    );
+                })}
+            </div>
+        );
+    };
+
     const renderReplayControls = () => (
-        <div className="flex items-center gap-2 bg-slate-800/50 p-1 rounded-lg">
+        <div className="flex items-center gap-2 bg-[#121829] p-1 rounded-lg border border-slate-700 shadow-lg">
             {[0.5, 1, 2, 4].map((speed) => (
                 <button
                     key={speed}
@@ -774,7 +862,7 @@ const GsoDashboard = () => {
                         "px-2 py-1 text-[10px] font-bold rounded transition-colors",
                         replaySpeed === speed 
                             ? "bg-blue-600 text-white" 
-                            : "text-slate-400 hover:text-white"
+                            : "text-slate-400 hover:text-white hover:bg-slate-700"
                     )}
                 >
                     {speed}x
@@ -786,7 +874,6 @@ const GsoDashboard = () => {
     return (
         <div className="min-h-screen bg-[#090e1a] p-4 md:p-6 font-sans text-slate-200">
             <div className="max-w-[1600px] mx-auto space-y-6">
-                
                 {/* 1. HERO HEADER */}
                 <div className="relative overflow-hidden bg-gradient-to-r from-[#0f172a] via-[#1e3a8a] to-[#0f172a] rounded-2xl p-6 md:p-8 border border-blue-900/50 shadow-2xl">
                     <div className="absolute top-0 right-0 w-64 h-64 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
@@ -808,7 +895,7 @@ const GsoDashboard = () => {
                                 GSO Dashboard
                             </h1>
                             <p className="text-blue-200/70 text-sm mt-1 max-w-lg">
-                                Monitor vehicle status, fuel balance, and trip activities.
+                                Monitor vehicle status, fuel balance, and trip activities in MIS or Laguindingan.
                             </p>
                         </div>
                         <div className="flex gap-3">
@@ -832,18 +919,195 @@ const GsoDashboard = () => {
 
                 {/* 2. STATS CARDS */}
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                    {/* ... (Stat Cards same as before) */}
+                    <Card className="bg-[#121829] border-slate-800 shadow-lg">
+                        <CardContent className="p-5 flex items-center justify-between">
+                            <div>
+                                <p className="text-3xl font-bold text-white">{totalVehicles}</p>
+                                <p className="text-sm font-medium text-slate-300 mt-1">Total Vehicles</p>
+                            </div>
+                            <div className="p-3 bg-blue-600/20 rounded-xl"><Car className="h-6 w-6 text-blue-500" /></div>
+                        </CardContent>
+                    </Card>
+                    <Card className="bg-[#121829] border-slate-800 shadow-lg">
+                        <CardContent className="p-5 flex items-center justify-between">
+                            <div>
+                                <p className="text-3xl font-bold text-white">{serviceable}</p>
+                                <p className="text-sm font-medium text-slate-300 mt-1">Serviceable</p>
+                            </div>
+                            <div className="p-3 bg-emerald-600/20 rounded-xl"><CheckCircle className="h-6 w-6 text-emerald-500" /></div>
+                        </CardContent>
+                    </Card>
+                    <Card className="bg-[#121829] border-slate-800 shadow-lg">
+                        <CardContent className="p-5 flex items-center justify-between">
+                            <div>
+                                <p className="text-3xl font-bold text-white">{unserviceable}</p>
+                                <p className="text-sm font-medium text-slate-300 mt-1">Unserviceable</p>
+                            </div>
+                            <div className="p-3 bg-red-600/20 rounded-xl"><AlertTriangle className="h-6 w-6 text-red-500" /></div>
+                        </CardContent>
+                    </Card>
+                    <Card className="bg-[#121829] border-slate-800 shadow-lg">
+                        <CardContent className="p-5 flex items-center justify-between">
+                            <div>
+                                <p className="text-3xl font-bold text-white">{maintenance}</p>
+                                <p className="text-sm font-medium text-slate-300 mt-1">Under Maintenance</p>
+                            </div>
+                            <div className="p-3 bg-amber-600/20 rounded-xl"><Wrench className="h-6 w-6 text-amber-500" /></div>
+                        </CardContent>
+                    </Card>
                 </div>
 
                 {/* 3. LIVE TRACKING & FUEL BALANCE MONITORING */}
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                    {/* ... (Live Tracking Card same as before) */}
-                    {/* ... (Fuel Balance Monitoring Card same as before) */}
+                    <Card className="lg:col-span-2 bg-[#121829] border-slate-800 shadow-lg flex flex-col overflow-hidden">
+                        <div className="p-4 border-b border-slate-800 flex justify-between items-center">
+                            <h3 className="font-bold text-white flex items-center gap-2">
+                                <MapPin className="h-4 w-4 text-blue-500" /> Live Vehicle Tracking
+                            </h3>
+                        </div>
+                        <div className="flex-1 relative bg-[#0b101c] min-h-[350px]">
+                            <MapContainer center={[8.5833, 124.6667]} zoom={12} style={{ height: "100%", width: "100%" }} zoomControl={false} className="z-0">
+                                <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+                                <ZoomControl position="bottomright" />
+                                {activeTrips.map((trip) => {
+                                    if (!trip.current_location) return null;
+                                    return (
+                                        <Marker key={trip.trip_id} position={[trip.current_location.latitude, trip.current_location.longitude]} icon={createVehicleIcon(trip.vehicle?.plate_number, trip.vehicle?.vehicle_model)} />
+                                    );
+                                })}
+                            </MapContainer>
+                        </div>
+                    </Card>
+
+                    <Card className="bg-[#121829] border-slate-800 shadow-lg flex flex-col h-full">
+                        <div className="p-4 border-b border-slate-800 flex justify-between items-center">
+                            <h3 className="font-bold text-white flex items-center gap-2">
+                                <Fuel className="h-4 w-4 text-blue-500" /> Fuel Balance Monitoring
+                            </h3>
+                        </div>
+                        <div className="p-3 border-b border-slate-800 flex gap-2">
+                            <div className="relative flex-1">
+                                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-500" />
+                                <Input placeholder="Search vehicle..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="pl-8 h-8 text-xs bg-[#0b101c] border-slate-700 text-white rounded-lg" />
+                            </div>
+                        </div>
+                        <div className="overflow-x-auto flex-1">
+                            <table className="w-full text-left text-xs text-slate-300">
+                                <thead className="bg-[#0b101c] text-slate-500">
+                                    <tr>
+                                        <th className="px-3 py-2 font-medium">Vehicle</th>
+                                        <th className="px-3 py-2 font-medium text-right">Balance</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-800/50">
+                                    {vehiclesLoading ? (
+                                        <tr><td colSpan={2} className="px-3 py-6 text-center text-slate-500"><Loader2 className="h-4 w-4 animate-spin mx-auto" /></td></tr>
+                                    ) : filteredVehicles.length === 0 ? (
+                                        <tr><td colSpan={2} className="px-3 py-4 text-center text-slate-500">No vehicles found.</td></tr>
+                                    ) : (
+                                        filteredVehicles.map((v) => {
+                                            const currentFuel = vehicleLedgerBalances[v.vehicle_id] !== undefined ? vehicleLedgerBalances[v.vehicle_id] : toNum(v.current_fuel_balance);
+                                            const tankCap = toNum(v.tank_capacity) || 60;
+                                            const fuelPct = tankCap > 0 ? Math.min(100, Math.max(0, (currentFuel / tankCap) * 100)) : 0;
+                                            
+                                            return (
+                                                <tr key={v.vehicle_id} className="hover:bg-[#1a2235] transition-colors">
+                                                    <td className="px-3 py-3">
+                                                        <div className="flex flex-col">
+                                                            <span className="font-bold text-white text-sm truncate max-w-[120px]">{v.vehicle_model}</span>
+                                                            <span className="font-mono text-[10px] text-slate-400">{v.plate_number}</span>
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-3 py-3 text-right">
+                                                        <div className="flex flex-col items-end gap-1">
+                                                            <div className="font-bold text-white text-sm">
+                                                                {currentFuel.toFixed(2)} <span className="text-slate-400 text-xs font-normal">/ {tankCap.toFixed(2)} L</span>
+                                                            </div>
+                                                            <div className="w-16 h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                                                                <div className={cn("h-full rounded-full", fuelPct > 50 ? "bg-emerald-500" : fuelPct > 20 ? "bg-amber-500" : "bg-red-500")} style={{ width: `${Math.min(fuelPct, 100)}%` }} />
+                                                            </div>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                    </Card>
                 </div>
 
                 {/* 4. VEHICLE UTILIZATION & RECENT TRIPS */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    {/* ... (Utilization and Recent Trips same as before) */}
+                    <Card className="bg-[#121829] border-slate-800 shadow-lg p-4">
+                        <h3 className="font-bold text-white mb-4 flex items-center gap-2">
+                            <Activity className="h-4 w-4 text-blue-500" /> Vehicle Utilization
+                        </h3>
+                        <div className="flex items-center gap-4 mb-4">
+                            <div className="flex flex-col items-center">
+                                <span className="text-2xl font-bold text-white">{inUse}</span>
+                                <span className="text-[10px] text-slate-400">In Use</span>
+                            </div>
+                            <div className="flex-1 h-3 bg-slate-800 rounded-full overflow-hidden flex">
+                                <div className="bg-emerald-500 h-full" style={{ width: `${utilizationPct}%` }} />
+                            </div>
+                            <div className="flex flex-col items-center">
+                                <span className="text-2xl font-bold text-white">{available}</span>
+                                <span className="text-[10px] text-slate-400">Available</span>
+                            </div>
+                        </div>
+                        <div className="space-y-2 mt-4">
+                            <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Vehicles Currently in Use</p>
+                            <table className="w-full text-xs text-left">
+                                <thead className="text-slate-500 border-b border-slate-800">
+                                    <tr>
+                                        <th className="pb-2 font-medium">Vehicle</th>
+                                        <th className="pb-2 font-medium text-right">Destination</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-800/50">
+                                    {activeTrips.slice(0, 3).map((trip, idx) => (
+                                        <tr key={idx}>
+                                            <td className="py-2 text-white truncate max-w-[100px]">{trip.vehicle?.vehicle_model}</td>
+                                            <td className="py-2 text-right text-slate-300 truncate max-w-[100px]">{trip.destination || "N/A"}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </Card>
+
+                    <Card className="bg-[#121829] border-slate-800 shadow-lg flex flex-col">
+                        <div className="p-4 border-b border-slate-800 flex justify-between items-center">
+                            <h3 className="font-bold text-white flex items-center gap-2">
+                                <Clock className="h-4 w-4 text-blue-500" /> Recent Trip Tickets
+                            </h3>
+                            <button onClick={() => navigate("/gso/alltrips")} className="text-[10px] text-blue-400 hover:text-blue-300">View All →</button>
+                        </div>
+                        <div className="overflow-x-auto flex-1">
+                            <table className="w-full text-left text-xs text-slate-300">
+                                <thead className="bg-[#0b101c] text-slate-500">
+                                    <tr>
+                                        <th className="px-3 py-2 font-medium">Date</th>
+                                        <th className="px-3 py-2 font-medium">TT Number</th>
+                                        <th className="px-3 py-2 font-medium">Destination</th>
+                                        <th className="px-3 py-2 font-medium">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-800/50">
+                                    {recentTrips.map((trip) => (
+                                        <tr key={trip.trip_ticket_id} className="hover:bg-[#1a2235] cursor-pointer" onClick={() => navigate(`/gso/tickets/${trip.trip_ticket_id}`)}>
+                                            <td className="px-3 py-2 whitespace-nowrap">{formatDateShort(trip.trip_date)}</td>
+                                            <td className="px-3 py-2 font-mono text-white">{trip.trip_ticket_number}</td>
+                                            <td className="px-3 py-2 truncate max-w-[100px]">{trip.destination}</td>
+                                            <td className="px-3 py-2"><StatusPill status={trip.status} /></td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </Card>
                 </div>
 
                 {/* 5. PENDING VALIDATION TABLE */}
@@ -854,13 +1118,9 @@ const GsoDashboard = () => {
                                 <CardTitle className="text-white flex items-center gap-2">
                                     <FileCheck className="h-5 w-5 text-blue-500" /> Pending Validation
                                 </CardTitle>
-                                <p className="text-xs text-slate-400 mt-1">
-                                    Trips completed by the driver, awaiting GSO validation.
-                                </p>
+                                <p className="text-xs text-slate-400 mt-1">Trips completed by the driver, awaiting GSO validation.</p>
                             </div>
-                            <Badge className="bg-blue-600 text-white">
-                                {pendingValidation.length} tickets
-                            </Badge>
+                            <Badge className="bg-blue-600 text-white">{pendingValidation.length} tickets</Badge>
                         </div>
                     </CardHeader>
                     <CardContent className="p-0">
@@ -898,7 +1158,7 @@ const GsoDashboard = () => {
                                                             onClick={() => handleOpenValidateDialog(trip)}
                                                             className="bg-emerald-600 hover:bg-emerald-700 h-8 px-3 text-xs"
                                                         >
-                                                            <Check className="h-3.5 w-3.5 mr-1" /> Validate
+                                                            <Check className="h-3.5 w-3.5 mr-1" /> Review & Validate
                                                         </Button>
                                                         {/* ✅ OVERRIDE BUTTON */}
                                                         <Button
@@ -928,7 +1188,7 @@ const GsoDashboard = () => {
                                 <CardTitle className="text-white flex items-center gap-2">
                                     <Fuel className="h-5 w-5 text-blue-500" /> Fuel Ledger
                                 </CardTitle>
-                                <p className="text-xs text-slate-400 mt-1">Trip fuel consumption history.</p>
+                                <p className="text-xs text-slate-400 mt-1">Trip fuel consumption history. Click a row to view details & route.</p>
                             </div>
                             <Badge className="bg-slate-700 text-slate-200">{ledgerRows.length} entries</Badge>
                         </div>
@@ -995,7 +1255,7 @@ const GsoDashboard = () => {
                     </CardContent>
                 </Card>
 
-                {/* ✅ OVERRIDE DIALOG */}
+                {/* 7. OVERRIDE DIALOG */}
                 <Dialog open={showOverrideDialog} onOpenChange={setShowOverrideDialog}>
                     <DialogContent className="sm:max-w-md bg-[#121829] border-slate-800 text-white">
                         <div className="space-y-4">
@@ -1047,13 +1307,15 @@ const GsoDashboard = () => {
                     </DialogContent>
                 </Dialog>
 
-                {/* 7. VALIDATE DIALOG */}
+                {/* 8. VALIDATE DIALOG (Pending Validation ONLY) */}
                 <Dialog open={showValidateDialog} onOpenChange={setShowValidateDialog}>
                     <DialogContent className="max-w-4xl bg-[#121829] border-slate-800 text-white">
                         <div className="space-y-4">
                             <h2 className="text-lg font-bold flex items-center gap-2">
                                 <FileCheck className="h-5 w-5 text-emerald-500" /> Review & Validate Trip
                             </h2>
+
+                            {renderSegmentBadges()}
 
                             {selectedTicket && (
                                 <div className="grid grid-cols-2 gap-4 text-sm bg-slate-800/30 p-4 rounded-xl">
@@ -1064,6 +1326,14 @@ const GsoDashboard = () => {
                                     <div>
                                         <p className="text-slate-400">Destination</p>
                                         <p className="text-white">{selectedTicket.destination || "N/A"}</p>
+                                    </div>
+                                    <div>
+                                        <p className="text-slate-400">Driver</p>
+                                        <p className="text-white">{selectedTicket.driver_name || "N/A"}</p>
+                                    </div>
+                                    <div>
+                                        <p className="text-slate-400">Distance</p>
+                                        <p className="text-white">{selectedTicket.actual_distance_km || 0} km</p>
                                     </div>
                                 </div>
                             )}
@@ -1133,13 +1403,15 @@ const GsoDashboard = () => {
                     </DialogContent>
                 </Dialog>
 
-                {/* 8. DETAIL DIALOG (Ledger — READ ONLY) */}
+                {/* 9. DETAIL DIALOG (Ledger — READ ONLY) */}
                 <Dialog open={showDetailDialog} onOpenChange={setShowDetailDialog}>
                     <DialogContent className="max-w-4xl bg-[#121829] border-slate-800 text-white">
                         <div className="space-y-4">
                             <h2 className="text-lg font-bold flex items-center gap-2">
                                 <Eye className="h-5 w-5 text-blue-500" /> Trip Details & Route
                             </h2>
+
+                            {renderSegmentBadges()}
 
                             {detailTicket && (
                                 <div className="grid grid-cols-2 gap-4 text-sm bg-slate-800/30 p-4 rounded-xl">
