@@ -1532,7 +1532,7 @@ class GsoController extends Controller
         ]);
     }
 
-    /**
+        /**
      *  MANUAL OVERRIDE: GSO force-completes a trip
      * Para sa mga scenario nga walay internet o na-lowbat ang phone sa driver.
      */
@@ -1591,20 +1591,33 @@ class GsoController extends Controller
                 $ticket->actual_distance_km = $ticket->computeActualDistance();
             }
 
-            // 3. I-close na ang Trip Ticket (diritso pending_gso_validation o closed)
-            $ticket->status = 'pending_gso_validation';
+            // 3. I-close na ang Trip Ticket (DIRETSO CLOSED, dili na muagi og validation)
+            $ticket->status = 'closed';
+            $ticket->closed_by = $user->user_id;
+            $ticket->closed_at = now();
             $ticket->syncActuals();
             $ticket->save();
 
-            // 4. I-save ang override reason sa notes (para naay audit trail)
+            // 4. I-save ang override reason sa notes ug i-verify ang Gas Slip
             if ($ticket->gasSlip) {
                 $ticket->gasSlip->reconciliation_note = "Manual Override by GSO ({$user->full_name}): " . $request->override_reason;
+                // I-set as verified kay gi-override na man ni GSO
+                $ticket->gasSlip->reconciliation_status = 'verified';
+                $ticket->gasSlip->reconciled_by = $user->user_id;
+                $ticket->gasSlip->reconciled_at = now();
                 $ticket->gasSlip->save();
+            }
+
+            // 5. I-release ang sakyanan (Vehicle) - ibalik sa available
+            if ($ticket->vehicle) {
+                $ticket->vehicle->is_on_trip = false;
+                $ticket->vehicle->current_trip_id = null;
+                $ticket->vehicle->save();
             }
 
             DB::commit();
 
-            // 5. Recalculate Fuel Balance
+            // 6. Recalculate Fuel Balance
             if ($ticket->vehicle) {
                 try {
                     (new \App\Services\FuelLevelService())->recalculate($ticket->vehicle);
@@ -1621,7 +1634,7 @@ class GsoController extends Controller
 
             return response()->json([
                 'success' => true,
-                'message' => 'Trip manually completed successfully.',
+                'message' => 'Trip manually overridden and CLOSED successfully.',
                 'data' => $ticket
             ]);
         } catch (\Exception $e) {
