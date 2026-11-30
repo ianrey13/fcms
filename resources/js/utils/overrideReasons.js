@@ -1,4 +1,5 @@
-// src/utils/overrideReasons.js
+// resources/js/utils/overrideReasons.js
+
 export const OVERRIDE_REASONS = [
     "No internet connection",
     "Poor GPS Signal",
@@ -8,17 +9,12 @@ export const OVERRIDE_REASONS = [
     "Others please specify:",
 ];
 
-// Sentinel — para dili ma-collide sa real text values
-export const OVERRIDE_CUSTOM_SENTINEL = "Others please specify:";
+export const OVERRIDE_CUSTOM = "Others please specify:";
 
-/**
- * Build the final reason string to send to the backend.
- * If custom mode, we prepend "Others: " so the backend knows it's free-form.
- */
-export function buildFinalOverrideReason(selectedReason, customText) {
-    if (selectedReason === OVERRIDE_CUSTOM_SENTINEL) {
+export function buildFinalOverrideReason(selected, customText) {
+    if (selected === OVERRIDE_CUSTOM) {
         const trimmed = (customText || "").trim();
         return trimmed ? `Others: ${trimmed}` : "";
     }
-    return selectedReason || "";
+    return selected || "";
 }
