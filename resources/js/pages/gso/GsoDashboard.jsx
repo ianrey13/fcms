@@ -17,7 +17,6 @@ import {
     MapContainer,
     TileLayer,
     Marker,
-    ZoomControl,
     Polyline,
     useMap,
 } from "react-leaflet";
@@ -82,6 +81,15 @@ const toNum = (v) => {
     return Number.isFinite(n) ? n : 0;
 };
 
+// ✅ Robust ticket-number resolver (gi-fix ang pending validation)
+const getTicketNumber = (trip) =>
+    trip?.ticket_number ||
+    trip?.trip_ticket_number ||
+    trip?.displayTicketNo ||
+    trip?.tripTicketNumber ||
+    trip?.tt_number ||
+    "N/A";
+
 const StatusPill = ({ status }) => {
     let label = "Pending";
     let color = "bg-orange-500/20 text-orange-400 border-orange-500/30";
@@ -120,24 +128,6 @@ const StatusPill = ({ status }) => {
             <Icon className="h-3 w-3" /> {label}
         </span>
     );
-};
-
-const createVehicleIcon = (plateNumber, vehicleModel) => {
-    return L.divIcon({
-        className: "custom-vehicle-icon",
-        html: `<div style="display:flex; flex-direction:column; align-items:center; justify-content:center; transform:translate(-50%,-50%); position:relative; width:120px;">
-            <div style="background-color:#3b82f6; width:32px; height:32px; border-radius:50%; border:2px solid white; display:flex; align-items:center; justify-content:center; box-shadow:0 4px 6px rgba(0,0,0,0.3); z-index:2;">
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg>
-            </div>
-            <div style="position:absolute; top:38px; background-color:rgba(255,255,255,0.95); color:#0f172a; padding:2px 6px; border-radius:4px; font-size:10px; font-weight:700; white-space:nowrap; box-shadow:0 2px 4px rgba(0,0,0,0.2); border:1px solid #cbd5e1; z-index:1;">
-                ${plateNumber || "Unknown"}
-                <span style="font-weight:400; font-size:9px; color:#64748b; display:block; text-align:center;">${vehicleModel || ""}</span>
-            </div>
-        </div>`,
-        iconSize: [120, 80],
-        iconAnchor: [60, 40],
-        popupAnchor: [0, -30],
-    });
 };
 
 const createSvgIcon = (color, iconPath) => {
@@ -421,7 +411,7 @@ const GsoDashboard = () => {
                         .includes(lower),
             );
         }
-        return result.slice(0, 5);
+        return result.slice(0, 8);
     }, [vehicles, searchTerm, deptFilter]);
 
     // ✅ SMART INSIGHTS CALCULATION
@@ -668,8 +658,7 @@ const GsoDashboard = () => {
                 vehicleString: r.trip.vehicle
                     ? `${r.trip.vehicle.vehicle_model} - ${r.trip.vehicle.plate_number}`
                     : "N/A",
-                displayTicketNo:
-                    r.trip.ticket_number || r.trip.trip_ticket_number,
+                displayTicketNo: getTicketNumber(r.trip),
                 displayId: r.trip.id || r.trip.trip_ticket_id,
                 displayDate: r.trip.trip_date || r.trip.submitted_at,
             }));
@@ -1092,88 +1081,7 @@ const GsoDashboard = () => {
                     </Card>
                 </div>
 
-                {/* 3. LIVE TRACKING & FUEL BALANCE MONITORING */}
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                    <Card className="lg:col-span-2 bg-[#121829] border-slate-800 shadow-lg flex flex-col overflow-hidden">
-                        <div className="p-4 border-b border-slate-800 flex justify-between items-center">
-                            <h3 className="font-bold text-white flex items-center gap-2">
-                                <MapPin className="h-4 w-4 text-blue-500" /> Live Vehicle Tracking
-                            </h3>
-                        </div>
-                        <div className="flex-1 relative bg-[#0b101c] min-h-[350px]">
-                            <MapContainer center={[8.5833, 124.6667]} zoom={12} style={{ height: "100%", width: "100%" }} zoomControl={false} className="z-0">
-                                <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-                                <ZoomControl position="bottomright" />
-                                {activeTrips.map((trip) => {
-                                    if (!trip.current_location) return null;
-                                    return (
-                                        <Marker key={trip.trip_id} position={[trip.current_location.latitude, trip.current_location.longitude]} icon={createVehicleIcon(trip.vehicle?.plate_number, trip.vehicle?.vehicle_model)} />
-                                    );
-                                })}
-                            </MapContainer>
-                        </div>
-                    </Card>
-
-                    <Card className="bg-[#121829] border-slate-800 shadow-lg flex flex-col h-full">
-                        <div className="p-4 border-b border-slate-800 flex justify-between items-center">
-                            <h3 className="font-bold text-white flex items-center gap-2">
-                                <Fuel className="h-4 w-4 text-blue-500" /> Fuel Balance Monitoring
-                            </h3>
-                        </div>
-                        <div className="p-3 border-b border-slate-800 flex gap-2">
-                            <div className="relative flex-1">
-                                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-500" />
-                                <Input placeholder="Search vehicle..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="pl-8 h-8 text-xs bg-[#0b101c] border-slate-700 text-white rounded-lg" />
-                            </div>
-                        </div>
-                        <div className="overflow-x-auto flex-1">
-                            <table className="w-full text-left text-xs text-slate-300">
-                                <thead className="bg-[#0b101c] text-slate-500">
-                                    <tr>
-                                        <th className="px-3 py-2 font-medium">Vehicle</th>
-                                        <th className="px-3 py-2 font-medium text-right">Balance</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-800/50">
-                                    {vehiclesLoading ? (
-                                        <tr><td colSpan={2} className="px-3 py-6 text-center text-slate-500"><Loader2 className="h-4 w-4 animate-spin mx-auto" /></td></tr>
-                                    ) : filteredVehicles.length === 0 ? (
-                                        <tr><td colSpan={2} className="px-3 py-4 text-center text-slate-500">No vehicles found.</td></tr>
-                                    ) : (
-                                        filteredVehicles.map((v) => {
-                                            const currentFuel = vehicleLedgerBalances[v.vehicle_id] !== undefined ? vehicleLedgerBalances[v.vehicle_id] : toNum(v.current_fuel_balance);
-                                            const tankCap = toNum(v.tank_capacity) || 60;
-                                            const fuelPct = tankCap > 0 ? Math.min(100, Math.max(0, (currentFuel / tankCap) * 100)) : 0;
-
-                                            return (
-                                                <tr key={v.vehicle_id} className="hover:bg-[#1a2235] transition-colors">
-                                                    <td className="px-3 py-3">
-                                                        <div className="flex flex-col">
-                                                            <span className="font-bold text-white text-sm truncate max-w-[120px]">{v.vehicle_model}</span>
-                                                            <span className="font-mono text-[10px] text-slate-400">{v.plate_number}</span>
-                                                        </div>
-                                                    </td>
-                                                    <td className="px-3 py-3 text-right">
-                                                        <div className="flex flex-col items-end gap-1">
-                                                            <div className="font-bold text-white text-sm">
-                                                                {currentFuel.toFixed(2)} <span className="text-slate-400 text-xs font-normal">/ {tankCap.toFixed(2)} L</span>
-                                                            </div>
-                                                            <div className="w-16 h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                                                                <div className={cn("h-full rounded-full", fuelPct > 50 ? "bg-emerald-500" : fuelPct > 20 ? "bg-amber-500" : "bg-red-500")} style={{ width: `${Math.min(fuelPct, 100)}%` }} />
-                                                            </div>
-                                                        </div>
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-                    </Card>
-                </div>
-
-                {/* 4. ACTIVE TRIPS & RECENT TRIPS */}
+                {/* 3. ACTIVE TRIPS & RECENT TRIPS */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     {/* ✅ ACTIVE TRIPS with OVERRIDE button only for in_transit/paused */}
                     <Card className="bg-[#121829] border-slate-800 shadow-lg p-4">
@@ -1251,7 +1159,7 @@ const GsoDashboard = () => {
                                     {recentTrips.map((trip) => (
                                         <tr key={trip.trip_ticket_id} className="hover:bg-[#1a2235] cursor-pointer" onClick={() => navigate(`/gso/tickets/${trip.trip_ticket_id}`)}>
                                             <td className="px-3 py-2 whitespace-nowrap">{formatDateShort(trip.trip_date)}</td>
-                                            <td className="px-3 py-2 font-mono text-white">{trip.trip_ticket_number}</td>
+                                            <td className="px-3 py-2 font-mono text-white">{getTicketNumber(trip)}</td>
                                             <td className="px-3 py-2 truncate max-w-[100px]">{trip.destination}</td>
                                             <td className="px-3 py-2"><StatusPill status={trip.status} /></td>
                                         </tr>
@@ -1261,6 +1169,63 @@ const GsoDashboard = () => {
                         </div>
                     </Card>
                 </div>
+
+                {/* 4. FUEL BALANCE MONITORING (full width na karon) */}
+                <Card className="bg-[#121829] border-slate-800 shadow-lg flex flex-col">
+                    <div className="p-4 border-b border-slate-800 flex justify-between items-center">
+                        <h3 className="font-bold text-white flex items-center gap-2">
+                            <Fuel className="h-4 w-4 text-blue-500" /> Fuel Balance Monitoring
+                        </h3>
+                        <div className="relative w-56">
+                            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-500" />
+                            <Input placeholder="Search vehicle..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="pl-8 h-8 text-xs bg-[#0b101c] border-slate-700 text-white rounded-lg" />
+                        </div>
+                    </div>
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs text-slate-300">
+                            <thead className="bg-[#0b101c] text-slate-500">
+                                <tr>
+                                    <th className="px-3 py-2 font-medium">Vehicle</th>
+                                    <th className="px-3 py-2 font-medium text-right">Balance</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-800/50">
+                                {vehiclesLoading ? (
+                                    <tr><td colSpan={2} className="px-3 py-6 text-center text-slate-500"><Loader2 className="h-4 w-4 animate-spin mx-auto" /></td></tr>
+                                ) : filteredVehicles.length === 0 ? (
+                                    <tr><td colSpan={2} className="px-3 py-4 text-center text-slate-500">No vehicles found.</td></tr>
+                                ) : (
+                                    filteredVehicles.map((v) => {
+                                        const currentFuel = vehicleLedgerBalances[v.vehicle_id] !== undefined ? vehicleLedgerBalances[v.vehicle_id] : toNum(v.current_fuel_balance);
+                                        const tankCap = toNum(v.tank_capacity) || 60;
+                                        const fuelPct = tankCap > 0 ? Math.min(100, Math.max(0, (currentFuel / tankCap) * 100)) : 0;
+
+                                        return (
+                                            <tr key={v.vehicle_id} className="hover:bg-[#1a2235] transition-colors">
+                                                <td className="px-3 py-3">
+                                                    <div className="flex flex-col">
+                                                        <span className="font-bold text-white text-sm truncate max-w-[180px]">{v.vehicle_model}</span>
+                                                        <span className="font-mono text-[10px] text-slate-400">{v.plate_number}</span>
+                                                    </div>
+                                                </td>
+                                                <td className="px-3 py-3 text-right">
+                                                    <div className="flex flex-col items-end gap-1">
+                                                        <div className="font-bold text-white text-sm">
+                                                            {currentFuel.toFixed(2)} <span className="text-slate-400 text-xs font-normal">/ {tankCap.toFixed(2)} L</span>
+                                                        </div>
+                                                        <div className="w-24 h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                                                            <div className={cn("h-full rounded-full", fuelPct > 50 ? "bg-emerald-500" : fuelPct > 20 ? "bg-amber-500" : "bg-red-500")} style={{ width: `${Math.min(fuelPct, 100)}%` }} />
+                                                        </div>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                </Card>
 
                 {/* 5. PENDING VALIDATION TABLE — NO OVERRIDE BUTTON */}
                 <Card className="bg-[#121829] border-slate-800 shadow-lg">
@@ -1298,7 +1263,8 @@ const GsoDashboard = () => {
                                         pendingValidation.map((trip) => (
                                             <tr key={trip.id || trip.trip_ticket_id} className="hover:bg-[#1a2235]">
                                                 <td className="px-4 py-3 whitespace-nowrap">{formatDateShort(trip.trip_date)}</td>
-                                                <td className="px-4 py-3 font-mono text-white">{trip.ticket_number || trip.trip_ticket_number}</td>
+                                                {/* ✅ FIX: robust ticket number */}
+                                                <td className="px-4 py-3 font-mono text-white">{getTicketNumber(trip)}</td>
                                                 <td className="px-4 py-3">{trip.vehicle?.plate_number || "N/A"}</td>
                                                 <td className="px-4 py-3 truncate max-w-[150px]">{trip.destination}</td>
                                                 <td className="px-4 py-3">{trip.driver_name || trip.driver?.user?.full_name || "N/A"}</td>
@@ -1455,7 +1421,7 @@ const GsoDashboard = () => {
                                 <div className="grid grid-cols-2 gap-4 text-sm bg-slate-800/30 p-4 rounded-xl">
                                     <div>
                                         <p className="text-slate-400">TT No.</p>
-                                        <p className="font-mono text-white">{selectedTicket.displayTicketNo || selectedTicket.trip_ticket_number}</p>
+                                        <p className="font-mono text-white">{getTicketNumber(selectedTicket)}</p>
                                     </div>
                                     <div>
                                         <p className="text-slate-400">Destination</p>
@@ -1547,7 +1513,7 @@ const GsoDashboard = () => {
 
                             {detailTicket && (
                                 <div className="grid grid-cols-2 gap-4 text-sm bg-slate-800/30 p-4 rounded-xl">
-                                    <div><p className="text-slate-400">TT No.</p><p className="font-mono text-white">{detailTicket.displayTicketNo || detailTicket.trip_ticket_number}</p></div>
+                                    <div><p className="text-slate-400">TT No.</p><p className="font-mono text-white">{detailTicket.displayTicketNo || getTicketNumber(detailTicket)}</p></div>
                                     <div><p className="text-slate-400">Destination</p><p className="text-white">{detailTicket.destination || "N/A"}</p></div>
                                     <div><p className="text-slate-400">Distance</p><p className="text-white">{detailTicket.actual_distance_km || detailTicket.distanceKm || 0} km</p></div>
                                     <div><p className="text-slate-400">Status</p><StatusPill status={detailTicket.status} /></div>
