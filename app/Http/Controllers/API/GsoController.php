@@ -1032,6 +1032,8 @@ class GsoController extends Controller
                 ->whereIn('status', [
                     TripTicket::STATUS_PENDING_GSO_VALIDATION ?? 'pending_gso_validation',
                     TripTicket::STATUS_COMPLETED ?? 'completed',
+                    'in_transit',
+                    'paused',
                 ])
                 ->orderBy('submitted_at', 'desc')
                 ->get()

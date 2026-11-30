@@ -1227,7 +1227,7 @@ const GsoDashboard = () => {
                     </div>
                 </Card>
 
-                {/* 5. PENDING VALIDATION TABLE — NO OVERRIDE BUTTON */}
+                                {/* 5. PENDING VALIDATION TABLE */}
                 <Card className="bg-[#121829] border-slate-800 shadow-lg">
                     <CardHeader className="border-b border-slate-800 pb-4">
                         <div className="flex items-center justify-between">
@@ -1250,39 +1250,60 @@ const GsoDashboard = () => {
                                         <th className="px-4 py-3 font-medium">Vehicle</th>
                                         <th className="px-4 py-3 font-medium">Destination</th>
                                         <th className="px-4 py-3 font-medium">Driver</th>
+                                        <th className="px-4 py-3 font-medium">Status</th>
                                         <th className="px-4 py-3 font-medium text-right">Distance (km)</th>
                                         <th className="px-4 py-3 font-medium text-center">Action</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-800/50">
                                     {validationLoading ? (
-                                        <tr><td colSpan={7} className="text-center py-6"><Loader2 className="h-5 w-5 animate-spin mx-auto text-blue-500" /></td></tr>
+                                        <tr><td colSpan={8} className="text-center py-6"><Loader2 className="h-5 w-5 animate-spin mx-auto text-blue-500" /></td></tr>
                                     ) : pendingValidation.length === 0 ? (
-                                        <tr><td colSpan={7} className="text-center py-6 text-slate-500">No pending validations.</td></tr>
+                                        <tr><td colSpan={8} className="text-center py-6 text-slate-500">No pending validations.</td></tr>
                                     ) : (
-                                        pendingValidation.map((trip) => (
-                                            <tr key={trip.id || trip.trip_ticket_id} className="hover:bg-[#1a2235]">
-                                                <td className="px-4 py-3 whitespace-nowrap">{formatDateShort(trip.trip_date)}</td>
-                                                {/* ✅ FIX: robust ticket number */}
-                                                <td className="px-4 py-3 font-mono text-white">{getTicketNumber(trip)}</td>
-                                                <td className="px-4 py-3">{trip.vehicle?.plate_number || "N/A"}</td>
-                                                <td className="px-4 py-3 truncate max-w-[150px]">{trip.destination}</td>
-                                                <td className="px-4 py-3">{trip.driver_name || trip.driver?.user?.full_name || "N/A"}</td>
-                                                <td className="px-4 py-3 text-right font-bold text-white">{trip.actual_distance_km || 0}</td>
-                                                <td className="px-4 py-3 text-center">
-                                                    <div className="flex gap-2 justify-center">
-                                                        {/* ✅ ONLY Validate button — NO Override */}
-                                                        <Button
-                                                            size="sm"
-                                                            onClick={() => handleOpenValidateDialog(trip)}
-                                                            className="bg-emerald-600 hover:bg-emerald-700 h-8 px-3 text-xs"
-                                                        >
-                                                            <Check className="h-3.5 w-3.5 mr-1" /> Validate
-                                                        </Button>
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        ))
+                                        pendingValidation.map((trip) => {
+                                            const isActive = ['in_transit', 'paused'].includes(trip.status?.toLowerCase());
+                                            const isCompleted = ['completed', 'pending_gso_validation'].includes(trip.status?.toLowerCase());
+
+                                            return (
+                                                <tr key={trip.id || trip.trip_ticket_id} className="hover:bg-[#1a2235]">
+                                                    <td className="px-4 py-3 whitespace-nowrap">{formatDateShort(trip.trip_date)}</td>
+                                                    <td className="px-4 py-3 font-mono text-white">{getTicketNumber(trip)}</td>
+                                                    <td className="px-4 py-3">{trip.vehicle?.plate_number || "N/A"}</td>
+                                                    <td className="px-4 py-3 truncate max-w-[150px]">{trip.destination}</td>
+                                                    <td className="px-4 py-3">{trip.driver_name || trip.driver?.user?.full_name || "N/A"}</td>
+                                                    <td className="px-4 py-3"><StatusPill status={trip.status} /></td>
+                                                    <td className="px-4 py-3 text-right font-bold text-white">
+                                                        {isCompleted ? (trip.actual_distance_km || 0) : "-"}
+                                                    </td>
+                                                    <td className="px-4 py-3 text-center">
+                                                        <div className="flex gap-2 justify-center">
+                                                            {/* ✅ Show OVERRIDE if in_transit or paused */}
+                                                            {isActive && (
+                                                                <Button
+                                                                    size="sm"
+                                                                    onClick={() => handleOpenOverrideDialog(trip)}
+                                                                    className="bg-amber-600 hover:bg-amber-700 h-8 px-3 text-xs text-white"
+                                                                >
+                                                                    <Wrench className="h-3.5 w-3.5 mr-1" /> Override
+                                                                </Button>
+                                                            )}
+
+                                                            {/* ✅ Show VALIDATE if completed or pending_gso_validation */}
+                                                            {isCompleted && (
+                                                                <Button
+                                                                    size="sm"
+                                                                    onClick={() => handleOpenValidateDialog(trip)}
+                                                                    className="bg-emerald-600 hover:bg-emerald-700 h-8 px-3 text-xs text-white"
+                                                                >
+                                                                    <Check className="h-3.5 w-3.5 mr-1" /> Validate
+                                                                </Button>
+                                                            )}
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })
                                     )}
                                 </tbody>
                             </table>
