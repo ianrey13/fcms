@@ -45,6 +45,8 @@ import {
     Sparkles,
     TrendingUp,
     Users,
+    ChevronLeft,
+    ChevronRight,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -205,6 +207,62 @@ const SEGMENT_COLORS = [
 ];
 
 // ============================================
+// PAGINATION COMPONENT
+// ============================================
+const Pagination = ({ currentPage, totalPages, onPageChange, totalItems, pageSize }) => {
+    if (totalPages <= 1) return null;
+
+    const startItem = (currentPage - 1) * pageSize + 1;
+    const endItem = Math.min(currentPage * pageSize, totalItems);
+
+    return (
+        <div className="flex items-center justify-between px-4 py-3 border-t border-slate-800">
+            <p className="text-xs text-slate-400">
+                Showing <span className="text-white font-medium">{startItem}</span> to{" "}
+                <span className="text-white font-medium">{endItem}</span> of{" "}
+                <span className="text-white font-medium">{totalItems}</span> entries
+            </p>
+            <div className="flex items-center gap-1">
+                <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => onPageChange(currentPage - 1)}
+                    disabled={currentPage === 1}
+                    className="h-8 w-8 p-0 text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                    <ChevronLeft className="h-4 w-4" />
+                </Button>
+                {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
+                    <Button
+                        key={page}
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => onPageChange(page)}
+                        className={cn(
+                            "h-8 min-w-[32px] px-2 text-xs font-medium",
+                            currentPage === page
+                                ? "bg-blue-600 text-white hover:bg-blue-500"
+                                : "text-slate-400 hover:text-white hover:bg-slate-800"
+                        )}
+                    >
+                        {page}
+                    </Button>
+                ))}
+                <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => onPageChange(currentPage + 1)}
+                    disabled={currentPage === totalPages}
+                    className="h-8 w-8 p-0 text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                    <ChevronRight className="h-4 w-4" />
+                </Button>
+            </div>
+        </div>
+    );
+};
+
+// ============================================
 // MAIN COMPONENT
 // ============================================
 const GsoDashboard = () => {
@@ -233,6 +291,12 @@ const GsoDashboard = () => {
     const [replayIndex, setReplayIndex] = useState(0);
     const [replaySpeed, setReplaySpeed] = useState(1);
     const replayIntervalRef = useRef(null);
+
+    // ✅ PAGINATION STATES
+    const PAGE_SIZE = 5;
+    const [fuelBalancePage, setFuelBalancePage] = useState(1);
+    const [validationPage, setValidationPage] = useState(1);
+    const [ledgerPage, setLedgerPage] = useState(1);
 
     const fetchAllData = useCallback(() => {
         queryClient.invalidateQueries({ queryKey: ["gso-dashboard-vehicles"] });
@@ -409,8 +473,27 @@ const GsoDashboard = () => {
                         .includes(lower),
             );
         }
-        return result.slice(0, 8);
+        return result;
     }, [vehicles, searchTerm, deptFilter]);
+
+    // ✅ PAGINATED VEHICLES (Fuel Balance)
+    const totalFuelBalancePages = Math.ceil(filteredVehicles.length / PAGE_SIZE);
+    const paginatedVehicles = useMemo(() => {
+        const start = (fuelBalancePage - 1) * PAGE_SIZE;
+        return filteredVehicles.slice(start, start + PAGE_SIZE);
+    }, [filteredVehicles, fuelBalancePage]);
+
+    // Reset fuel balance page when search/filter changes
+    useEffect(() => {
+        setFuelBalancePage(1);
+    }, [searchTerm, deptFilter]);
+
+    // ✅ PAGINATED PENDING VALIDATION
+    const totalValidationPages = Math.ceil(pendingValidation.length / PAGE_SIZE);
+    const paginatedValidation = useMemo(() => {
+        const start = (validationPage - 1) * PAGE_SIZE;
+        return pendingValidation.slice(start, start + PAGE_SIZE);
+    }, [pendingValidation, validationPage]);
 
     // ✅ PLAIN LANGUAGE INSIGHTS (Paragraphs)
     const textInsights = useMemo(() => {
@@ -508,7 +591,6 @@ const GsoDashboard = () => {
             }
         };
     }, [allTrips, activeTrips, pendingValidation]);
-
 
     const vehicleLedgerBalances = useMemo(() => {
         const balances = {};
@@ -693,6 +775,13 @@ const GsoDashboard = () => {
                 displayDate: r.trip.trip_date || r.trip.submitted_at,
             }));
     }, [allTrips, vehicles]);
+
+    // ✅ PAGINATED LEDGER
+    const totalLedgerPages = Math.ceil(ledgerRows.length / PAGE_SIZE);
+    const paginatedLedger = useMemo(() => {
+        const start = (ledgerPage - 1) * PAGE_SIZE;
+        return ledgerRows.slice(start, start + PAGE_SIZE);
+    }, [ledgerRows, ledgerPage]);
 
     // ============================================
     // SHARED: load route + segments
@@ -1120,10 +1209,10 @@ const GsoDashboard = () => {
                             <tbody className="divide-y divide-slate-800/50">
                                 {vehiclesLoading ? (
                                     <tr><td colSpan={2} className="px-3 py-6 text-center text-slate-500"><Loader2 className="h-4 w-4 animate-spin mx-auto" /></td></tr>
-                                ) : filteredVehicles.length === 0 ? (
+                                ) : paginatedVehicles.length === 0 ? (
                                     <tr><td colSpan={2} className="px-3 py-4 text-center text-slate-500">No vehicles found.</td></tr>
                                 ) : (
-                                    filteredVehicles.map((v) => {
+                                    paginatedVehicles.map((v) => {
                                         const currentFuel = vehicleLedgerBalances[v.vehicle_id] !== undefined ? vehicleLedgerBalances[v.vehicle_id] : toNum(v.current_fuel_balance);
                                         const tankCap = toNum(v.tank_capacity) || 60;
                                         const fuelPct = tankCap > 0 ? Math.min(100, Math.max(0, (currentFuel / tankCap) * 100)) : 0;
@@ -1153,6 +1242,13 @@ const GsoDashboard = () => {
                             </tbody>
                         </table>
                     </div>
+                    <Pagination
+                        currentPage={fuelBalancePage}
+                        totalPages={totalFuelBalancePages}
+                        onPageChange={setFuelBalancePage}
+                        totalItems={filteredVehicles.length}
+                        pageSize={PAGE_SIZE}
+                    />
                 </Card>
 
                 {/* 4. PENDING VALIDATION TABLE */}
@@ -1186,10 +1282,10 @@ const GsoDashboard = () => {
                                 <tbody className="divide-y divide-slate-800/50">
                                     {validationLoading ? (
                                         <tr><td colSpan={8} className="text-center py-6"><Loader2 className="h-5 w-5 animate-spin mx-auto text-blue-500" /></td></tr>
-                                    ) : pendingValidation.length === 0 ? (
+                                    ) : paginatedValidation.length === 0 ? (
                                         <tr><td colSpan={8} className="text-center py-6 text-slate-500">No pending validations.</td></tr>
                                     ) : (
-                                        pendingValidation.map((trip) => {
+                                        paginatedValidation.map((trip) => {
                                             const isActive = ['in_transit', 'paused'].includes(trip.status?.toLowerCase());
                                             const isCompleted = ['completed', 'pending_gso_validation'].includes(trip.status?.toLowerCase());
 
@@ -1206,7 +1302,6 @@ const GsoDashboard = () => {
                                                     </td>
                                                     <td className="px-4 py-3 text-center">
                                                         <div className="flex gap-2 justify-center">
-                                                            {/* ✅ Show OVERRIDE if in_transit or paused */}
                                                             {isActive && (
                                                                 <Button
                                                                     size="sm"
@@ -1217,7 +1312,6 @@ const GsoDashboard = () => {
                                                                 </Button>
                                                             )}
 
-                                                            {/* ✅ Show VALIDATE if completed or pending_gso_validation */}
                                                             {isCompleted && (
                                                                 <Button
                                                                     size="sm"
@@ -1237,6 +1331,13 @@ const GsoDashboard = () => {
                             </table>
                         </div>
                     </CardContent>
+                    <Pagination
+                        currentPage={validationPage}
+                        totalPages={totalValidationPages}
+                        onPageChange={setValidationPage}
+                        totalItems={pendingValidation.length}
+                        pageSize={PAGE_SIZE}
+                    />
                 </Card>
 
                 {/* 5. FUEL LEDGER TABLE (READ-ONLY) — NO FORCE BUTTON */}
@@ -1270,10 +1371,10 @@ const GsoDashboard = () => {
                                 <tbody className="divide-y divide-slate-800/50">
                                     {tripsLoading ? (
                                         <tr><td colSpan={8} className="text-center py-6"><Loader2 className="h-5 w-5 animate-spin mx-auto text-blue-500" /></td></tr>
-                                    ) : ledgerRows.length === 0 ? (
+                                    ) : paginatedLedger.length === 0 ? (
                                         <tr><td colSpan={8} className="text-center py-6 text-slate-500">No trip history yet.</td></tr>
                                     ) : (
-                                        ledgerRows.map((computed) => (
+                                        paginatedLedger.map((computed) => (
                                             <tr key={computed.displayId} className="hover:bg-[#1a2235] transition-colors">
                                                 <td className="px-4 py-3 whitespace-nowrap">{formatDateShort(computed.displayDate)}</td>
                                                 <td className="px-4 py-3 font-mono text-white">{computed.displayTicketNo}</td>
@@ -1284,7 +1385,6 @@ const GsoDashboard = () => {
                                                 <td className="px-4 py-3 text-right font-bold text-white">{computed.balance}</td>
                                                 <td className="px-4 py-3 text-center">
                                                     <div className="flex gap-2 justify-center">
-                                                        {/* ✅ ONLY View button — NO Force/Override */}
                                                         <Button
                                                             size="sm"
                                                             variant="ghost"
@@ -1302,6 +1402,13 @@ const GsoDashboard = () => {
                             </table>
                         </div>
                     </CardContent>
+                    <Pagination
+                        currentPage={ledgerPage}
+                        totalPages={totalLedgerPages}
+                        onPageChange={setLedgerPage}
+                        totalItems={ledgerRows.length}
+                        pageSize={PAGE_SIZE}
+                    />
                 </Card>
 
                 {/* 6. OVERRIDE DIALOG */}
