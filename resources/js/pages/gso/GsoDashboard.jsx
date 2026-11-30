@@ -504,7 +504,65 @@ const [overrideData, setOverrideData] = useState({
         return pendingValidation.slice(start, start + PAGE_SIZE);
     }, [pendingValidation, validationPage]);
 
-    const textInsights = useMemo(() => {
+  
+
+    const vehicleLedgerBalances = useMemo(() => {
+        const balances = {};
+
+        vehicles.forEach(v => {
+            const vehicleTrips = allTrips
+                .filter(t =>
+                    t.vehicle?.plate_number === v.plate_number &&
+                    !['cancelled', 'rejected', 'returned_for_revision', 'pending_mayors_office'].includes(t.status)
+                )
+                .map(trip => {
+                    const rawFuelIn =
+                        trip.gasSlip?.fuelReceipt?.liters_availed ??
+                        trip.gas_slip?.fuel_receipt?.liters_availed ??
+                        trip.liters_availed;
+
+                    const hasFuelInput = rawFuelIn !== undefined && rawFuelIn !== null && rawFuelIn !== "";
+                    const fuelIn = hasFuelInput ? toNum(rawFuelIn) : null;
+
+                    const isCompleted = ['completed', 'pending_gso_validation', 'closed'].includes(trip.status);
+                    const distance = isCompleted ? toNum(trip.actual_distance_km || trip.gps_distance_km) : 0;
+
+                    let efficiency = toNum(v.reference_efficiency) || 10;
+                    if (efficiency < 6 || efficiency > 20) efficiency = 10;
+
+                    const fuelOut = distance > 0 ? (distance / efficiency) : 0;
+
+                    return {
+                        fuelIn,
+                        fuelOut,
+                        sortTime: new Date(trip.created_at || trip.submitted_at || trip.trip_date || 0).getTime(),
+                    };
+                });
+
+            if (vehicleTrips.length === 0) {
+                balances[v.vehicle_id] = toNum(v.current_fuel_balance);
+                return;
+            }
+
+            vehicleTrips.sort((a, b) => a.sortTime - b.sortTime);
+
+            const initialRaw = v.initial_estimated_fuel;
+            const hasInitial = initialRaw !== undefined && initialRaw !== null && initialRaw !== '';
+
+            let prev = hasInitial
+                ? toNum(initialRaw)
+                : toNum(v.current_fuel_balance) - vehicleTrips.reduce((s, r) => s + (r.fuelIn ?? 0), 0) + vehicleTrips.reduce((s, r) => s + r.fuelOut, 0);
+
+            vehicleTrips.forEach(r => {
+                prev = prev + (r.fuelIn ?? 0) - r.fuelOut;
+            });
+
+            balances[v.vehicle_id] = Math.max(0, prev);
+        });
+
+        return balances;
+    }, [vehicles, allTrips]);
+      const textInsights = useMemo(() => {
     if (allTrips.length === 0 && vehicles.length === 0) return null;
 
     // ============================================
@@ -617,63 +675,6 @@ const [overrideData, setOverrideData] = useState({
         },
     };
 }, [allTrips, vehicles, activeTrips, pendingValidation, vehicleLedgerBalances]);
-
-    const vehicleLedgerBalances = useMemo(() => {
-        const balances = {};
-
-        vehicles.forEach(v => {
-            const vehicleTrips = allTrips
-                .filter(t =>
-                    t.vehicle?.plate_number === v.plate_number &&
-                    !['cancelled', 'rejected', 'returned_for_revision', 'pending_mayors_office'].includes(t.status)
-                )
-                .map(trip => {
-                    const rawFuelIn =
-                        trip.gasSlip?.fuelReceipt?.liters_availed ??
-                        trip.gas_slip?.fuel_receipt?.liters_availed ??
-                        trip.liters_availed;
-
-                    const hasFuelInput = rawFuelIn !== undefined && rawFuelIn !== null && rawFuelIn !== "";
-                    const fuelIn = hasFuelInput ? toNum(rawFuelIn) : null;
-
-                    const isCompleted = ['completed', 'pending_gso_validation', 'closed'].includes(trip.status);
-                    const distance = isCompleted ? toNum(trip.actual_distance_km || trip.gps_distance_km) : 0;
-
-                    let efficiency = toNum(v.reference_efficiency) || 10;
-                    if (efficiency < 6 || efficiency > 20) efficiency = 10;
-
-                    const fuelOut = distance > 0 ? (distance / efficiency) : 0;
-
-                    return {
-                        fuelIn,
-                        fuelOut,
-                        sortTime: new Date(trip.created_at || trip.submitted_at || trip.trip_date || 0).getTime(),
-                    };
-                });
-
-            if (vehicleTrips.length === 0) {
-                balances[v.vehicle_id] = toNum(v.current_fuel_balance);
-                return;
-            }
-
-            vehicleTrips.sort((a, b) => a.sortTime - b.sortTime);
-
-            const initialRaw = v.initial_estimated_fuel;
-            const hasInitial = initialRaw !== undefined && initialRaw !== null && initialRaw !== '';
-
-            let prev = hasInitial
-                ? toNum(initialRaw)
-                : toNum(v.current_fuel_balance) - vehicleTrips.reduce((s, r) => s + (r.fuelIn ?? 0), 0) + vehicleTrips.reduce((s, r) => s + r.fuelOut, 0);
-
-            vehicleTrips.forEach(r => {
-                prev = prev + (r.fuelIn ?? 0) - r.fuelOut;
-            });
-
-            balances[v.vehicle_id] = Math.max(0, prev);
-        });
-
-        return balances;
-    }, [vehicles, allTrips]);
 
     const ledgerRows = useMemo(() => {
         const r2 = (n) => parseFloat(toNum(n).toFixed(2));
