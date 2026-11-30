@@ -1321,7 +1321,7 @@ const MayorDashboard = () => {
                         <div className="space-y-4">
                             {insights.map((insight, idx) => (
                                 <div key={idx} className="flex flex-col gap-1">
-                                    <h4 className="text-[10px] font-bold text-pink-400 uppercase tracking-wider">
+                                    <h4 className="text-[10px] font-bold text-blue-400 uppercase tracking-wider">
                                         {insight.label}
                                     </h4>
                                     <p className="text-sm text-slate-300 leading-relaxed">
