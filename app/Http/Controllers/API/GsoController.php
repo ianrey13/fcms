@@ -1652,4 +1652,52 @@ class GsoController extends Controller
             return response()->json(['success' => false, 'message' => 'Failed to force complete: ' . $e->getMessage()], 500);
         }
     }
+
+        /**
+     * Get pre-defined purposes for a department
+     */
+    public function getDepartmentPurposes(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'department_id' => 'required|exists:departments,department_id'
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json(['errors' => $validator->errors()], 422);
+        }
+
+        $purposes = \App\Models\DepartmentPurpose::where('department_id', $request->department_id)
+            ->orderBy('purpose_name', 'asc')
+            ->pluck('purpose_name');
+
+        return response()->json([
+            'success' => true,
+            'data' => $purposes
+        ]);
+    }
+
+    /**
+     * Save new purpose if it doesn't exist
+     */
+    public function saveDepartmentPurpose(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'department_id' => 'required|exists:departments,department_id',
+            'purpose_name' => 'required|string|max:255'
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json(['errors' => $validator->errors()], 422);
+        }
+
+        $purpose = \App\Models\DepartmentPurpose::firstOrCreate([
+            'department_id' => $request->department_id,
+            'purpose_name' => trim($request->purpose_name),
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'data' => $purpose
+        ]);
+    }
 }

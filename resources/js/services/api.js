@@ -94,6 +94,11 @@ export const gsoAPI = {
     
   },
 
+  //department purpose
+   getDepartmentPurposes: (departmentId) => api.get(`/gso/department-purposes?department_id=${departmentId}`),
+    
+    saveDepartmentPurpose: (data) => api.post('/gso/department-purposes', data),
+
 
 getActivityLogs: (params) => cachedApi.get('/gso/activity-logs', { params }),
   // Completed Trips

@@ -286,6 +286,9 @@ const GsoCreateTrip = () => {
     const [stops, setStops] = useState([{ address: "", lat: null, lng: null }]);
     const [tripEstimate, setTripEstimate] = useState(null);
     const [errors, setErrors] = useState({});
+    
+    // ✅ BAG-ONG STATE PARA SA PURPOSES
+    const [departmentPurposes, setDepartmentPurposes] = useState([]);
 
     const { data: departments = [] } = useOptimizedQuery({
         queryKey: ["departments"],
@@ -299,6 +302,25 @@ const GsoCreateTrip = () => {
         queryKey: ["drivers"],
         queryFn: async () => (await driverManagementAPI.getAll()).data?.data || [],
     });
+
+    // ✅ FETCH PURPOSES KUNG MAG-BAGO ANG DEPARTMENT
+    useEffect(() => {
+        const fetchPurposes = async () => {
+            if (!formData.department_id) {
+                setDepartmentPurposes([]);
+                return;
+            }
+            try {
+                const response = await gsoAPI.getDepartmentPurposes(formData.department_id);
+                if (response.data?.success) {
+                    setDepartmentPurposes(response.data.data);
+                }
+            } catch (error) {
+                console.error("Failed to fetch purposes", error);
+            }
+        };
+        fetchPurposes();
+    }, [formData.department_id]);
 
     const sharedVehicleDeptId = useMemo(() => {
         const mo = departments.find(d => SHARED_DEPARTMENT_CODES.includes(d.department_code));
@@ -354,7 +376,7 @@ const GsoCreateTrip = () => {
         },
     });
 
-   const handleSubmit = (e) => {
+   const handleSubmit = async (e) => {
     e.preventDefault();
 
     const newErrors = {};
@@ -368,6 +390,24 @@ const GsoCreateTrip = () => {
     if (Object.keys(newErrors).length > 0) {
         setErrors(newErrors);
         return toast.error("Please fill in all required fields.");
+    }
+
+    // ✅ CHECK KUNG BAG-O ANG PURPOSE, KUNG OO I-SAVE SA DATABASE
+    const purposeExists = departmentPurposes.some(
+        p => p.toLowerCase() === formData.purpose.trim().toLowerCase()
+    );
+
+    if (!purposeExists && formData.department_id) {
+        try {
+            await gsoAPI.saveDepartmentPurpose({
+                department_id: formData.department_id,
+                purpose_name: formData.purpose.trim()
+            });
+            // Optional: Refresh purposes list locally
+            setDepartmentPurposes(prev => [...prev, formData.purpose.trim()]);
+        } catch (err) {
+            console.error("Failed to save new purpose", err);
+        }
     }
 
     // ✅ Duplicate check (by coordinates)
@@ -503,7 +543,20 @@ const GsoCreateTrip = () => {
                                     <label className="text-sm font-medium text-slate-300 flex items-center gap-2">
                                         <FileText className="h-4 w-4 text-slate-400" /> Purpose <span className="text-red-500">*</span>
                                     </label>
-                                    <Input placeholder="Enter purpose" value={formData.purpose} onChange={(e) => setFormData(prev => ({ ...prev, purpose: e.target.value }))} className={cn("bg-[#0b101c] border-slate-700 text-white h-12", errors.purpose && "border-red-500")} />
+                                    {/* ✅ GIPULIHAN OG DATALIST */}
+                                    <Input 
+                                        list="purpose-options"
+                                        placeholder={formData.department_id ? "Select or type new purpose..." : "Select driver first to see purposes"}
+                                        value={formData.purpose} 
+                                        onChange={(e) => setFormData(prev => ({ ...prev, purpose: e.target.value }))} 
+                                        className={cn("bg-[#0b101c] border-slate-700 text-white h-12", errors.purpose && "border-red-500")} 
+                                        disabled={!formData.department_id}
+                                    />
+                                    <datalist id="purpose-options">
+                                        {departmentPurposes.map((purpose, idx) => (
+                                            <option key={idx} value={purpose} />
+                                        ))}
+                                    </datalist>
                                 </div>
 
                                 <div className="space-y-1.5 md:col-span-2">
