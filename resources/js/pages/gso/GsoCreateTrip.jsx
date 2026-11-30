@@ -289,7 +289,7 @@ const GsoCreateTrip = () => {
     
     // ✅ BAG-ONG STATE PARA SA PURPOSES
     const [departmentPurposes, setDepartmentPurposes] = useState([]);
-
+const [isCustomPurpose, setIsCustomPurpose] = useState(false); 
     const { data: departments = [] } = useOptimizedQuery({
         queryKey: ["departments"],
         queryFn: async () => (await adminDepartmentAPI.getSelector()).data?.data || [],
