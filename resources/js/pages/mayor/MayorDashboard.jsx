@@ -57,7 +57,7 @@ import {
     Landmark,
     FileText,
     ExternalLink,
-    Sparkles, // Added for Insights icon
+    Sparkles,
 } from "lucide-react";
 import {
     Cell,
@@ -422,30 +422,25 @@ const MayorDashboard = () => {
     // ✅ Filter transactions para sa selected Pie Department (MO-CHARGE AWARE)
     const selectedDeptTransactions = useMemo(() => {
         if (!selectedPieDept) return [];
-        
-        // Kuhaon ang code sa gi-click nga department
+
         const selectedDeptObj = departmentBudgets.find(
-            (d) => d.department_name === selectedPieDept.name
+            (d) => d.department_name === selectedPieDept.name,
         );
         const selectedCode = selectedDeptObj?.department_code?.toUpperCase();
         const selectedName = selectedPieDept.name;
 
         return approvedTicketsRaw
             .filter((t) => {
-                // 1. Standard Match (Kung ang nag-request ug ang gi-charge kay parehas)
-                const isStandardMatch = 
-                    (t.department_name === selectedName) || 
-                    (t.department_code?.toUpperCase() === selectedCode);
+                const isStandardMatch =
+                    t.department_name === selectedName ||
+                    t.department_code?.toUpperCase() === selectedCode;
 
-                // 2. Cross-Department / Charge To Match 
-                // (Kung ang ticket gi-charge sa laing department, atong tsekan ang charge_to fields)
-                const isChargeToMatch = 
-                    (t.charge_to === selectedCode) || 
-                    (t.charge_to === selectedName) || 
-                    (t.charge_to_department_name === selectedName) ||
-                    (t.charge_to_department_id === selectedDeptObj?.department_id);
+                const isChargeToMatch =
+                    t.charge_to === selectedCode ||
+                    t.charge_to === selectedName ||
+                    t.charge_to_department_name === selectedName ||
+                    t.charge_to_department_id === selectedDeptObj?.department_id;
 
-                // I-return kung true ang bisan asa sa duha
                 return isStandardMatch || isChargeToMatch;
             })
             .sort((a, b) => new Date(b.trip_date) - new Date(a.trip_date));
@@ -454,18 +449,16 @@ const MayorDashboard = () => {
     // ✅ Selected department totals
     const selectedDeptTotals = useMemo(() => {
         if (!selectedPieDept) return null;
-        
+
         const dept = departmentBudgets.find(
             (d) => d.department_name === selectedPieDept.name,
         );
-        
-        // ✅ Karon, base na sa selectedDeptTransactions ang totalReleased
+
         const totalReleased = selectedDeptTransactions.reduce(
             (sum, t) => sum + (parseFloat(t.amount_released) || 0),
             0,
         );
-        
-        // Live remaining (Allocated - total released)
+
         const allocated = dept?.allocated || 0;
         const remaining = allocated - totalReleased;
 
@@ -573,19 +566,21 @@ const MayorDashboard = () => {
 
     const transactionsData = useMemo(() => {
         return approvedTicketsRaw
-            .filter(t => {
-                // ✅ KUNG CROSS-DEPARTMENT, PERMI NI SIYA MUGAWAS SA MAYOR'S OFFICE
-                // Kay ang Mayor maoy nag-release sa funds (base sa cross_department_reason)
+            .filter((t) => {
                 const isCrossDept = t.is_cross_department === true;
 
                 if (isCrossDept) {
-                    // Kung ang user nag-filter og specific department, i-check kung nag-match ba
-                    if (transDept !== "all" && t.department_name !== transDept && t.charge_to_department_name !== transDept) {
+                    if (
+                        transDept !== "all" &&
+                        t.department_name !== transDept &&
+                        t.charge_to_department_name !== transDept
+                    ) {
                         return false;
                     }
-                    
-                    // Check status filter
-                    const hasCost = t.actual_fuel_cost && parseFloat(t.actual_fuel_cost) > 0;
+
+                    const hasCost =
+                        t.actual_fuel_cost &&
+                        parseFloat(t.actual_fuel_cost) > 0;
                     let matchesStatus = true;
                     if (transStatusFilter === "funds_issued") {
                         matchesStatus = t.status === "funds_issued";
@@ -594,12 +589,18 @@ const MayorDashboard = () => {
                     } else if (transStatusFilter === "for_verification") {
                         matchesStatus = t.status === "in_transit" && !hasCost;
                     } else if (transStatusFilter === "verified") {
-                        matchesStatus = hasCost || ["completed", "closed", "pending_gso_validation", "pending_reconciliation"].includes(t.status);
+                        matchesStatus =
+                            hasCost ||
+                            [
+                                "completed",
+                                "closed",
+                                "pending_gso_validation",
+                                "pending_reconciliation",
+                            ].includes(t.status);
                     } else if (transStatusFilter === "rejected") {
                         matchesStatus = t.status === "rejected";
                     }
 
-                    // Check date filter
                     let matchesDate = true;
                     if (transTimeFilter !== "all_time") {
                         const today = new Date();
@@ -619,18 +620,22 @@ const MayorDashboard = () => {
                             end = today;
                         }
                         if (!t.trip_date) return false;
-                        matchesDate = isWithinInterval(new Date(t.trip_date), { start, end });
+                        matchesDate = isWithinInterval(new Date(t.trip_date), {
+                            start,
+                            end,
+                        });
                     }
 
                     return matchesStatus && matchesDate;
                 }
 
-                // Standard logic para sa wala na-cross department
-                const matchesDept = transDept === "all" || t.department_name === transDept;
-                
+                const matchesDept =
+                    transDept === "all" || t.department_name === transDept;
+
                 let matchesStatus = true;
-                const hasCost = t.actual_fuel_cost && parseFloat(t.actual_fuel_cost) > 0;
-                
+                const hasCost =
+                    t.actual_fuel_cost && parseFloat(t.actual_fuel_cost) > 0;
+
                 if (transStatusFilter === "funds_issued") {
                     matchesStatus = t.status === "funds_issued";
                 } else if (transStatusFilter === "received") {
@@ -638,7 +643,14 @@ const MayorDashboard = () => {
                 } else if (transStatusFilter === "for_verification") {
                     matchesStatus = t.status === "in_transit" && !hasCost;
                 } else if (transStatusFilter === "verified") {
-                    matchesStatus = hasCost || ["completed", "closed", "pending_gso_validation", "pending_reconciliation"].includes(t.status);
+                    matchesStatus =
+                        hasCost ||
+                        [
+                            "completed",
+                            "closed",
+                            "pending_gso_validation",
+                            "pending_reconciliation",
+                        ].includes(t.status);
                 } else if (transStatusFilter === "rejected") {
                     matchesStatus = t.status === "rejected";
                 }
@@ -662,7 +674,10 @@ const MayorDashboard = () => {
                         end = today;
                     }
                     if (!t.trip_date) return false;
-                    matchesDate = isWithinInterval(new Date(t.trip_date), { start, end });
+                    matchesDate = isWithinInterval(new Date(t.trip_date), {
+                        start,
+                        end,
+                    });
                 }
 
                 return matchesDept && matchesStatus && matchesDate;
@@ -736,39 +751,48 @@ const MayorDashboard = () => {
 
     const totalPages = Math.ceil(fuelPriceData.length / itemsPerPage) || 1;
 
-    // ✅ DYNAMIC INSIGHTS GENERATOR
+    // ✅ DYNAMIC INSIGHTS GENERATOR (with new Trip Purpose + Fuel Balance + Vehicle Availability)
     const insights = useMemo(() => {
-        if (departmentBudgets.length === 0) return [];
+        if (departmentBudgets.length === 0 && approvedTicketsRaw.length === 0) {
+            return [];
+        }
 
         const generated = [];
 
         // 1. Highest Allocation
-        const highestAllocDept = departmentBudgets[0];
-        generated.push({
-            label: "HIGHEST ALLOCATION",
-            text: `${highestAllocDept.department_name} has the largest budget with ${formatCurrency(highestAllocDept.allocated)} allocated.`
-        });
+        if (departmentBudgets.length > 0) {
+            const highestAllocDept = departmentBudgets[0];
+            generated.push({
+                label: "HIGHEST ALLOCATION",
+                text: `${highestAllocDept.department_name} has the largest budget with ${formatCurrency(highestAllocDept.allocated)} allocated.`,
+            });
+        }
 
         // 2. Highest Utilization
-        const highestUtilDept = [...departmentBudgets].sort((a, b) => b.utilization - a.utilization)[0];
-        if (highestUtilDept.utilization > 0) {
-            generated.push({
-                label: "HIGHEST UTILIZATION",
-                text: `${highestUtilDept.department_name} leads in fund usage, having spent ${highestUtilDept.utilization.toFixed(1)}% of its allocation.`
-            });
+        if (departmentBudgets.length > 0) {
+            const highestUtilDept = [...departmentBudgets].sort(
+                (a, b) => b.utilization - a.utilization,
+            )[0];
+            if (highestUtilDept.utilization > 0) {
+                generated.push({
+                    label: "HIGHEST UTILIZATION",
+                    text: `${highestUtilDept.department_name} leads in fund usage, having spent ${highestUtilDept.utilization.toFixed(1)}% of its allocation.`,
+                });
+            }
         }
 
         // 3. Most Active Department
         const deptTxCounts = {};
-        approvedTicketsRaw.forEach(t => {
-            if (t.status !== 'rejected') {
-                deptTxCounts[t.department_name] = (deptTxCounts[t.department_name] || 0) + 1;
+        approvedTicketsRaw.forEach((t) => {
+            if (t.status !== "rejected") {
+                deptTxCounts[t.department_name] =
+                    (deptTxCounts[t.department_name] || 0) + 1;
             }
         });
-        
+
         let mostActiveDept = null;
         let maxTx = 0;
-        Object.keys(deptTxCounts).forEach(dept => {
+        Object.keys(deptTxCounts).forEach((dept) => {
             if (deptTxCounts[dept] > maxTx) {
                 maxTx = deptTxCounts[dept];
                 mostActiveDept = dept;
@@ -778,22 +802,136 @@ const MayorDashboard = () => {
         if (mostActiveDept) {
             generated.push({
                 label: "MOST ACTIVE",
-                text: `${mostActiveDept} has the highest number of released trips at ${maxTx} transactions.`
+                text: `${mostActiveDept} has the highest number of released trips at ${maxTx} transactions.`,
             });
         }
 
         // 4. Budget Alert / Status
-        const lowBudgetDept = departmentBudgets.find(d => d.allocated > 0 && (d.allocated - d.spent) / d.allocated < 0.15);
-        if (lowBudgetDept) {
-            generated.push({
-                label: "BUDGET ALERT",
-                text: `Warning: ${lowBudgetDept.department_name} has critically low remaining funds (below 15% of allocation).`
+        if (departmentBudgets.length > 0) {
+            const lowBudgetDept = departmentBudgets.find(
+                (d) =>
+                    d.allocated > 0 &&
+                    (d.allocated - d.spent) / d.allocated < 0.15,
+            );
+            if (lowBudgetDept) {
+                generated.push({
+                    label: "BUDGET ALERT",
+                    text: `Warning: ${lowBudgetDept.department_name} has critically low remaining funds (below 15% of allocation).`,
+                });
+            } else {
+                generated.push({
+                    label: "HEALTHY BUDGET",
+                    text: `All departments are maintaining healthy budget levels with more than 15% remaining.`,
+                });
+            }
+        }
+
+        // ✅ 5. TOP TRIP PURPOSE (MO-wide)
+        if (approvedTicketsRaw.length > 0) {
+            const purposeCounts = new Map(); // lowercased -> { label, count, depts: Map<deptName, count> }
+
+            approvedTicketsRaw.forEach((t) => {
+                const raw = t?.purpose;
+                if (typeof raw !== "string") return;
+                const label = raw.trim();
+                if (!label) return;
+
+                const key = label.toLowerCase();
+                const deptName =
+                    t.department_name ||
+                    t.charge_to_department_name ||
+                    t.department?.department_name ||
+                    "Unknown";
+
+                if (purposeCounts.has(key)) {
+                    const entry = purposeCounts.get(key);
+                    entry.count += 1;
+                    entry.depts.set(
+                        deptName,
+                        (entry.depts.get(deptName) || 0) + 1,
+                    );
+                } else {
+                    const depts = new Map();
+                    depts.set(deptName, 1);
+                    purposeCounts.set(key, { label, count: 1, depts });
+                }
             });
-        } else {
-            generated.push({
-                label: "HEALTHY BUDGET",
-                text: `All departments are maintaining healthy budget levels with more than 15% remaining.`
+
+            let topPurpose = null;
+            purposeCounts.forEach((val) => {
+                if (!topPurpose || val.count > topPurpose.count) {
+                    topPurpose = val;
+                }
             });
+
+            if (topPurpose) {
+                // Find top department for this purpose
+                let topDept = null;
+                topPurpose.depts.forEach((count, name) => {
+                    if (!topDept || count > topDept.count) {
+                        topDept = { name, count };
+                    }
+                });
+
+                let text = `"${topPurpose.label}" is the most frequent reason for trips, recorded ${topPurpose.count} ${topPurpose.count === 1 ? "time" : "times"} across all departments.`;
+
+                if (topDept && topDept.name !== "Unknown") {
+                    text += ` Most of these come from ${topDept.name} (${topDept.count} ${topDept.count === 1 ? "trip" : "trips"}).`;
+                }
+
+                generated.push({
+                    label: "TOP TRIP PURPOSE",
+                    text,
+                });
+            }
+        }
+
+        // ✅ 6. FUEL BALANCE (all vehicles across departments)
+        // Vehicles come from trips' vehicle data if available
+        const vehicleMap = new Map();
+        approvedTicketsRaw.forEach((t) => {
+            const v = t.vehicle;
+            if (!v || !v.vehicle_id) return;
+            if (!vehicleMap.has(v.vehicle_id)) {
+                vehicleMap.set(v.vehicle_id, v);
+            }
+        });
+
+        if (vehicleMap.size > 0) {
+            let critical = 0;
+            let low = 0;
+            let sufficient = 0;
+
+            vehicleMap.forEach((v) => {
+                const current =
+                    parseFloat(v.current_fuel_balance) ||
+                    parseFloat(v.current_fuel_liters) ||
+                    0;
+                const cap = parseFloat(v.tank_capacity) || 60;
+                if (cap <= 0) return;
+                const pct = (current / cap) * 100;
+
+                if (pct <= 20) critical++;
+                else if (pct <= 50) low++;
+                else sufficient++;
+            });
+
+            const total = critical + low + sufficient;
+            if (total > 0) {
+                let text;
+                if (critical > 0) {
+                    text = `⚠️ ${critical} ${critical === 1 ? "vehicle is" : "vehicles are"} at CRITICAL fuel level (≤20%). ${low} low, ${sufficient} sufficient.`;
+                } else if (low > 0) {
+                    text = `${low} ${low === 1 ? "vehicle is" : "vehicles are"} at LOW fuel (21–50%). ${sufficient} sufficient, 0 critical.`;
+                } else {
+                    text = `All ${sufficient} ${sufficient === 1 ? "vehicle has" : "vehicles have"} SUFFICIENT fuel (>50%).`;
+                }
+
+                generated.push({
+                    label: "FUEL BALANCE",
+                    text,
+                });
+            }
         }
 
         return generated;
@@ -1300,7 +1438,7 @@ const MayorDashboard = () => {
                 </Card>
             </div>
 
-            {/* ✅ NEW: SMART INSIGHTS SECTION */}
+            {/* ✅ SMART INSIGHTS SECTION (with new insights) */}
             {insights.length > 0 && (
                 <div className="mb-6">
                     <Card className="bg-[#121829] border border-slate-800 rounded-2xl shadow-lg p-6">
@@ -1317,7 +1455,7 @@ const MayorDashboard = () => {
                                 </p>
                             </div>
                         </div>
-                        
+
                         <div className="space-y-4">
                             {insights.map((insight, idx) => (
                                 <div key={idx} className="flex flex-col gap-1">
@@ -1599,7 +1737,6 @@ const MayorDashboard = () => {
                                                     )}
                                                 </td>
                                                 <td className="px-4 py-3 text-slate-200 font-medium">
-                                                    {/* ✅ WALA NAY CHARGE TO BADGE */}
                                                     {t.ticket_number}
                                                 </td>
                                                 <td className="px-4 py-3 text-slate-400">
@@ -1635,7 +1772,6 @@ const MayorDashboard = () => {
                                                     />
                                                 </td>
                                                 <td className="px-4 py-3 text-center">
-                                                    {/* ✅ CLICK TO OPEN GAS SLIP VIEW MODAL */}
                                                     <Button
                                                         size="sm"
                                                         variant="ghost"
@@ -1659,9 +1795,6 @@ const MayorDashboard = () => {
                     </div>
                 </Card>
             </div>
-
-       
-
 
             {/* 5. Recent Fund Releases */}
             <div className="mb-6">
@@ -1717,7 +1850,7 @@ const MayorDashboard = () => {
                         </p>
                     </div>
 
-                                       <div className="flex flex-col lg:flex-row gap-6">
+                    <div className="flex flex-col lg:flex-row gap-6">
                         {/* Left Side: Table with Tabs & Pagination */}
                         <div className="flex-1 bg-[#0b101c] border border-slate-800 rounded-xl overflow-hidden flex flex-col">
                             {/* Tabs */}
@@ -1801,17 +1934,34 @@ const MayorDashboard = () => {
                                             </tr>
                                         ) : (
                                             paginatedFuelData.map((r, i) => {
-                                                const quantity = parseFloat(r.liters_availed) || 0;
-                                                const totalCost = parseFloat(r.amount) || 0;
-                                                const unitPrice = parseFloat(r.unit_price) || 0;
+                                                const quantity =
+                                                    parseFloat(
+                                                        r.liters_availed,
+                                                    ) || 0;
+                                                const totalCost =
+                                                    parseFloat(r.amount) || 0;
+                                                const unitPrice =
+                                                    parseFloat(r.unit_price) ||
+                                                    0;
 
                                                 const hasQuantity = quantity > 0;
-                                                
-                                                // ✅ DILI NA MAG-COMPUTE, KUHAAON NA GYUD DIREKTA SA DATABASE
-                                                const displayQty = hasQuantity ? quantity.toFixed(2) : "-";
-                                                const displayUnit = unitPrice > 0 ? `₱${unitPrice.toFixed(2)}` : "-";
-                                                const displayTotal = totalCost > 0 ? formatCurrency(totalCost) : "-";
-                                                const displayInvoice = r.invoice_number || `INV-${r.ticket_number?.replace(/\D/g, "") || "000"}`;
+
+                                                const displayQty = hasQuantity
+                                                    ? quantity.toFixed(2)
+                                                    : "-";
+                                                const displayUnit =
+                                                    unitPrice > 0
+                                                        ? `₱${unitPrice.toFixed(2)}`
+                                                        : "-";
+                                                const displayTotal =
+                                                    totalCost > 0
+                                                        ? formatCurrency(
+                                                              totalCost,
+                                                          )
+                                                        : "-";
+                                                const displayInvoice =
+                                                    r.invoice_number ||
+                                                    `INV-${r.ticket_number?.replace(/\D/g, "") || "000"}`;
 
                                                 return (
                                                     <tr
@@ -1819,7 +1969,8 @@ const MayorDashboard = () => {
                                                         className="hover:bg-slate-800/20 transition-colors"
                                                     >
                                                         <td className="px-4 py-3 text-slate-200 font-mono">
-                                                            {r.ticket_number || "N/A"}
+                                                            {r.ticket_number ||
+                                                                "N/A"}
                                                         </td>
                                                         <td className="px-4 py-3 text-slate-400 font-mono text-[10px]">
                                                             {displayInvoice}
@@ -1847,13 +1998,17 @@ const MayorDashboard = () => {
                                                 <td className="px-4 py-3"></td>
                                                 <td className="px-4 py-3 text-right font-bold text-white">
                                                     {totalQuantity > 0
-                                                        ? totalQuantity.toFixed(2)
+                                                        ? totalQuantity.toFixed(
+                                                              2,
+                                                          )
                                                         : "-"}
                                                 </td>
                                                 <td className="px-4 py-3"></td>
                                                 <td className="px-4 py-3 text-right font-bold text-white">
                                                     {totalFuelCost > 0
-                                                        ? formatCurrency(totalFuelCost)
+                                                        ? formatCurrency(
+                                                              totalFuelCost,
+                                                          )
                                                         : "-"}
                                                 </td>
                                             </tr>
@@ -1923,11 +2078,19 @@ const MayorDashboard = () => {
 
                                 <div className="relative z-10">
                                     <span className="text-4xl font-bold text-white tracking-tight">
-                                        {formatCurrency(weightedAvgData).split(".")[0]}
+                                        {
+                                            formatCurrency(
+                                                weightedAvgData,
+                                            ).split(".")[0]
+                                        }
                                     </span>
                                     <span className="text-xl font-bold text-slate-400">
                                         .
-                                        {formatCurrency(weightedAvgData).split(".")[1]}
+                                        {
+                                            formatCurrency(
+                                                weightedAvgData,
+                                            ).split(".")[1]
+                                        }
                                         <span className="text-sm font-medium ml-1">
                                             /L
                                         </span>
@@ -1939,7 +2102,7 @@ const MayorDashboard = () => {
                 </Card>
             </div>
 
-            {/* ✅ GAS SLIP VIEW — direkta ra i-render (naa na siyay kaugalingon overlay) */}
+            {/* ✅ GAS SLIP VIEW — direkta ra i-render */}
             {selectedGasSlip && (
                 <GasSlipView
                     ticket={selectedGasSlip}
