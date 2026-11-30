@@ -42,7 +42,7 @@ import {
     Eye,
     Play,
     Square,
-    Sparkles, // ✅ GIDUGANG PARA SA INSIGHTS
+    Sparkles,
     TrendingUp,
     Users,
 } from "lucide-react";
@@ -1014,6 +1014,46 @@ const GsoDashboard = () => {
                     </div>
                 </div>
 
+                {/* 2. STATS CARDS */}
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <Card className="bg-[#121829] border-slate-800 shadow-lg">
+                        <CardContent className="p-5 flex items-center justify-between">
+                            <div>
+                                <p className="text-3xl font-bold text-white">{totalVehicles}</p>
+                                <p className="text-sm font-medium text-slate-300 mt-1">Total Vehicles</p>
+                            </div>
+                            <div className="p-3 bg-blue-600/20 rounded-xl"><Car className="h-6 w-6 text-blue-500" /></div>
+                        </CardContent>
+                    </Card>
+                    <Card className="bg-[#121829] border-slate-800 shadow-lg">
+                        <CardContent className="p-5 flex items-center justify-between">
+                            <div>
+                                <p className="text-3xl font-bold text-white">{serviceable}</p>
+                                <p className="text-sm font-medium text-slate-300 mt-1">Serviceable</p>
+                            </div>
+                            <div className="p-3 bg-emerald-600/20 rounded-xl"><CheckCircle className="h-6 w-6 text-emerald-500" /></div>
+                        </CardContent>
+                    </Card>
+                    <Card className="bg-[#121829] border-slate-800 shadow-lg">
+                        <CardContent className="p-5 flex items-center justify-between">
+                            <div>
+                                <p className="text-3xl font-bold text-white">{unserviceable}</p>
+                                <p className="text-sm font-medium text-slate-300 mt-1">Unserviceable</p>
+                            </div>
+                            <div className="p-3 bg-red-600/20 rounded-xl"><AlertTriangle className="h-6 w-6 text-red-500" /></div>
+                        </CardContent>
+                    </Card>
+                    <Card className="bg-[#121829] border-slate-800 shadow-lg">
+                        <CardContent className="p-5 flex items-center justify-between">
+                            <div>
+                                <p className="text-3xl font-bold text-white">{maintenance}</p>
+                                <p className="text-sm font-medium text-slate-300 mt-1">Under Maintenance</p>
+                            </div>
+                            <div className="p-3 bg-amber-600/20 rounded-xl"><Wrench className="h-6 w-6 text-amber-500" /></div>
+                        </CardContent>
+                    </Card>
+                </div>
+
                 {/* ✅ SMART INSIGHTS SECTION (PLAIN TEXT) */}
                 {textInsights && (
                     <Card className="bg-gradient-to-br from-[#121829] to-[#0b101c] border-slate-800 shadow-lg rounded-2xl overflow-hidden">
@@ -1058,136 +1098,7 @@ const GsoDashboard = () => {
                     </Card>
                 )}
 
-                {/* 2. STATS CARDS */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <Card className="bg-[#121829] border-slate-800 shadow-lg">
-                        <CardContent className="p-5 flex items-center justify-between">
-                            <div>
-                                <p className="text-3xl font-bold text-white">{totalVehicles}</p>
-                                <p className="text-sm font-medium text-slate-300 mt-1">Total Vehicles</p>
-                            </div>
-                            <div className="p-3 bg-blue-600/20 rounded-xl"><Car className="h-6 w-6 text-blue-500" /></div>
-                        </CardContent>
-                    </Card>
-                    <Card className="bg-[#121829] border-slate-800 shadow-lg">
-                        <CardContent className="p-5 flex items-center justify-between">
-                            <div>
-                                <p className="text-3xl font-bold text-white">{serviceable}</p>
-                                <p className="text-sm font-medium text-slate-300 mt-1">Serviceable</p>
-                            </div>
-                            <div className="p-3 bg-emerald-600/20 rounded-xl"><CheckCircle className="h-6 w-6 text-emerald-500" /></div>
-                        </CardContent>
-                    </Card>
-                    <Card className="bg-[#121829] border-slate-800 shadow-lg">
-                        <CardContent className="p-5 flex items-center justify-between">
-                            <div>
-                                <p className="text-3xl font-bold text-white">{unserviceable}</p>
-                                <p className="text-sm font-medium text-slate-300 mt-1">Unserviceable</p>
-                            </div>
-                            <div className="p-3 bg-red-600/20 rounded-xl"><AlertTriangle className="h-6 w-6 text-red-500" /></div>
-                        </CardContent>
-                    </Card>
-                    <Card className="bg-[#121829] border-slate-800 shadow-lg">
-                        <CardContent className="p-5 flex items-center justify-between">
-                            <div>
-                                <p className="text-3xl font-bold text-white">{maintenance}</p>
-                                <p className="text-sm font-medium text-slate-300 mt-1">Under Maintenance</p>
-                            </div>
-                            <div className="p-3 bg-amber-600/20 rounded-xl"><Wrench className="h-6 w-6 text-amber-500" /></div>
-                        </CardContent>
-                    </Card>
-                </div>
-
-                {/* 3. ACTIVE TRIPS & RECENT TRIPS */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    {/* ✅ ACTIVE TRIPS with OVERRIDE button only for in_transit/paused */}
-                    <Card className="bg-[#121829] border-slate-800 shadow-lg p-4">
-                        <h3 className="font-bold text-white mb-4 flex items-center gap-2">
-                            <Activity className="h-4 w-4 text-blue-500" /> Vehicle Utilization
-                        </h3>
-                        <div className="flex items-center gap-4 mb-4">
-                            <div className="flex flex-col items-center">
-                                <span className="text-2xl font-bold text-white">{inUse}</span>
-                                <span className="text-[10px] text-slate-400">In Use</span>
-                            </div>
-                            <div className="flex-1 h-3 bg-slate-800 rounded-full overflow-hidden flex">
-                                <div className="bg-emerald-500 h-full" style={{ width: `${utilizationPct}%` }} />
-                            </div>
-                            <div className="flex flex-col items-center">
-                                <span className="text-2xl font-bold text-white">{available}</span>
-                                <span className="text-[10px] text-slate-400">Available</span>
-                            </div>
-                        </div>
-                        <div className="space-y-2 mt-4">
-                            <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Vehicles Currently in Use</p>
-                            <table className="w-full text-xs text-left">
-                                <thead className="text-slate-500 border-b border-slate-800">
-                                    <tr>
-                                        <th className="pb-2 font-medium">Vehicle</th>
-                                        <th className="pb-2 font-medium">Destination</th>
-                                        <th className="pb-2 font-medium text-right">Action</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-800/50">
-                                    {inTransitTrips.length === 0 ? (
-                                        <tr><td colSpan={3} className="py-3 text-center text-slate-500">No in-transit or paused trips.</td></tr>
-                                    ) : (
-                                        inTransitTrips.slice(0, 5).map((trip, idx) => (
-                                            <tr key={trip.trip_id || idx}>
-                                                <td className="py-2 text-white truncate max-w-[100px]">{trip.vehicle?.vehicle_model}</td>
-                                                <td className="py-2 text-slate-300 truncate max-w-[100px]">{trip.destination || "N/A"}</td>
-                                                <td className="py-2 text-right">
-                                                    {/* ✅ OVERRIDE button only appears for in_transit/paused */}
-                                                    <Button
-                                                        size="sm"
-                                                        variant="ghost"
-                                                        onClick={() => handleOpenOverrideDialog(trip)}
-                                                        className="h-7 px-2 text-[10px] text-amber-400 hover:text-amber-300 hover:bg-amber-600/10"
-                                                    >
-                                                        <Wrench className="h-3 w-3 mr-1" /> Override
-                                                    </Button>
-                                                </td>
-                                            </tr>
-                                        ))
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-                    </Card>
-
-                    <Card className="bg-[#121829] border-slate-800 shadow-lg flex flex-col">
-                        <div className="p-4 border-b border-slate-800 flex justify-between items-center">
-                            <h3 className="font-bold text-white flex items-center gap-2">
-                                <Clock className="h-4 w-4 text-blue-500" /> Recent Trip Tickets
-                            </h3>
-                            <button onClick={() => navigate("/gso/alltrips")} className="text-[10px] text-blue-400 hover:text-blue-300">View All →</button>
-                        </div>
-                        <div className="overflow-x-auto flex-1">
-                            <table className="w-full text-left text-xs text-slate-300">
-                                <thead className="bg-[#0b101c] text-slate-500">
-                                    <tr>
-                                        <th className="px-3 py-2 font-medium">Date</th>
-                                        <th className="px-3 py-2 font-medium">TT Number</th>
-                                        <th className="px-3 py-2 font-medium">Destination</th>
-                                        <th className="px-3 py-2 font-medium">Status</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-800/50">
-                                    {recentTrips.map((trip) => (
-                                        <tr key={trip.trip_ticket_id} className="hover:bg-[#1a2235] cursor-pointer" onClick={() => navigate(`/gso/tickets/${trip.trip_ticket_id}`)}>
-                                            <td className="px-3 py-2 whitespace-nowrap">{formatDateShort(trip.trip_date)}</td>
-                                            <td className="px-3 py-2 font-mono text-white">{getTicketNumber(trip)}</td>
-                                            <td className="px-3 py-2 truncate max-w-[100px]">{trip.destination}</td>
-                                            <td className="px-3 py-2"><StatusPill status={trip.status} /></td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                    </Card>
-                </div>
-
-                {/* 4. FUEL BALANCE MONITORING (full width na karon) */}
+                {/* 3. FUEL BALANCE MONITORING */}
                 <Card className="bg-[#121829] border-slate-800 shadow-lg flex flex-col">
                     <div className="p-4 border-b border-slate-800 flex justify-between items-center">
                         <h3 className="font-bold text-white flex items-center gap-2">
@@ -1244,7 +1155,7 @@ const GsoDashboard = () => {
                     </div>
                 </Card>
 
-                                {/* 5. PENDING VALIDATION TABLE */}
+                {/* 4. PENDING VALIDATION TABLE */}
                 <Card className="bg-[#121829] border-slate-800 shadow-lg">
                     <CardHeader className="border-b border-slate-800 pb-4">
                         <div className="flex items-center justify-between">
@@ -1328,7 +1239,7 @@ const GsoDashboard = () => {
                     </CardContent>
                 </Card>
 
-                {/* 6. FUEL LEDGER TABLE (READ-ONLY) — NO FORCE BUTTON */}
+                {/* 5. FUEL LEDGER TABLE (READ-ONLY) — NO FORCE BUTTON */}
                 <Card className="bg-[#121829] border-slate-800 shadow-lg">
                     <CardHeader className="border-b border-slate-800 pb-4">
                         <div className="flex items-center justify-between">
@@ -1393,7 +1304,7 @@ const GsoDashboard = () => {
                     </CardContent>
                 </Card>
 
-                {/* 7. OVERRIDE DIALOG */}
+                {/* 6. OVERRIDE DIALOG */}
                 <Dialog open={showOverrideDialog} onOpenChange={setShowOverrideDialog}>
                     <DialogContent className="sm:max-w-md bg-[#121829] border-slate-800 text-white">
                         <div className="space-y-4">
@@ -1445,7 +1356,7 @@ const GsoDashboard = () => {
                     </DialogContent>
                 </Dialog>
 
-                {/* 8. VALIDATE DIALOG (Pending Validation ONLY) */}
+                {/* 7. VALIDATE DIALOG (Pending Validation ONLY) */}
                 <Dialog open={showValidateDialog} onOpenChange={setShowValidateDialog}>
                     <DialogContent className="max-w-4xl bg-[#121829] border-slate-800 text-white">
                         <div className="space-y-4">
@@ -1539,7 +1450,7 @@ const GsoDashboard = () => {
                     </DialogContent>
                 </Dialog>
 
-                {/* 9. DETAIL DIALOG (Ledger — READ ONLY) */}
+                {/* 8. DETAIL DIALOG (Ledger — READ ONLY) */}
                 <Dialog open={showDetailDialog} onOpenChange={setShowDetailDialog}>
                     <DialogContent className="max-w-4xl bg-[#121829] border-slate-800 text-white">
                         <div className="space-y-4">
