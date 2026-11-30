@@ -920,7 +920,7 @@ class GsoController extends Controller
         }
     }
 
-    /**
+       /**
      * Validate and Close a Trip
      */
     public function validateTrip(Request $request, $id)
@@ -939,21 +939,6 @@ class GsoController extends Controller
 
             if (!$ticket) {
                 return response()->json(['message' => 'Trip not found or not ready for validation.'], 404);
-            }
-
-            $receipt = $ticket->gasSlip?->fuelReceipt;
-
-            if (!$receipt) {
-                return response()->json(['success' => false, 'message' => 'Cannot validate: No fuel receipt uploaded.'], 422);
-            }
-
-            // ✅ GSO VALIDATION: Dili na mag-check sa DO. 
-            // Ang importante kay naay Liters nga gi-input ang GSO.
-            if ($receipt->liters_availed === null || (float) $receipt->liters_availed <= 0) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Cannot validate: Fuel liters have not been recorded yet. Please input the liters first before validating.'
-                ], 422);
             }
 
             DB::beginTransaction();
