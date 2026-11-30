@@ -276,10 +276,14 @@ const GsoDashboard = () => {
     const [showValidateDialog, setShowValidateDialog] = useState(false);
     const [hasWatchedReplay, setHasWatchedReplay] = useState(false);
 
-    // ✅ OVERRIDE STATES
-    const [overrideTicket, setOverrideTicket] = useState(null);
-    const [showOverrideDialog, setShowOverrideDialog] = useState(false);
-    const [overrideData, setOverrideData] = useState({ manual_distance_km: "", override_reason: "" });
+   // ✅ OVERRIDE STATES
+const [overrideTicket, setOverrideTicket] = useState(null);
+const [showOverrideDialog, setShowOverrideDialog] = useState(false);
+const [overrideData, setOverrideData] = useState({
+    manual_distance_km: "",
+    override_reason: "",       
+    override_custom: "",      
+});
 
     const [detailTicket, setDetailTicket] = useState(null);
     const [showDetailDialog, setShowDetailDialog] = useState(false);
@@ -297,6 +301,9 @@ const GsoDashboard = () => {
     const [fuelBalancePage, setFuelBalancePage] = useState(1);
     const [validationPage, setValidationPage] = useState(1);
     const [ledgerPage, setLedgerPage] = useState(1);
+
+
+    
 
     const fetchAllData = useCallback(() => {
         queryClient.invalidateQueries({ queryKey: ["gso-dashboard-vehicles"] });
@@ -420,7 +427,7 @@ const GsoDashboard = () => {
             queryClient.invalidateQueries({ queryKey: ["gso-dashboard-vehicles"] });
             setShowOverrideDialog(false);
             setOverrideTicket(null);
-            setOverrideData({ manual_distance_km: "", override_reason: "" });
+           setOverrideData({ manual_distance_km: "", override_reason: "", override_custom: "" });
         },
         onError: (error) => {
             toast.error(error?.response?.data?.message || "Failed to force complete trip");
@@ -933,33 +940,44 @@ const GsoDashboard = () => {
     );
 
     const handleOpenOverrideDialog = (trip) => {
-        setOverrideTicket(trip);
-        setOverrideData({
-            manual_distance_km: trip.actual_distance_km || trip.distanceKm || trip.actual_distance || "",
-            override_reason: "",
-        });
-        setShowOverrideDialog(true);
-    };
+    setOverrideTicket(trip);
+    setOverrideData({
+        manual_distance_km: trip.actual_distance_km || trip.distanceKm || trip.actual_distance || "",
+        override_reason: "",
+        override_custom: "",
+    });
+    setShowOverrideDialog(true);
+};
 
-    const handleConfirmOverride = () => {
-        if (!overrideData.override_reason.trim()) {
-            return toast.error("Please provide a reason for the manual override.");
-        }
+   const handleConfirmOverride = () => {
+    const isCustom = overrideData.override_reason === OVERRIDE_CUSTOM;
 
-        const ticketId =
-            overrideTicket?.displayId ||
-            overrideTicket?.id ||
-            overrideTicket?.trip_ticket_id ||
-            overrideTicket?.trip_id;
-        forceCompleteMutation.mutate({
-            ticketId,
-            data: {
-                manual_distance_km: parseFloat(overrideData.manual_distance_km) || 0,
-                override_reason: overrideData.override_reason,
-            }
-        });
-    };
+    const finalReason = isCustom
+        ? overrideData.override_custom.trim()
+        : overrideData.override_reason.trim();
 
+    if (!finalReason) {
+        return toast.error(
+            isCustom
+                ? "Please specify the reason for the manual override."
+                : "Please select a reason for the manual override."
+        );
+    }
+
+    const ticketId =
+        overrideTicket?.displayId ||
+        overrideTicket?.id ||
+        overrideTicket?.trip_ticket_id ||
+        overrideTicket?.trip_id;
+
+    forceCompleteMutation.mutate({
+        ticketId,
+        data: {
+            manual_distance_km: parseFloat(overrideData.manual_distance_km) || 0,
+            override_reason: isCustom ? `Others: ${finalReason}` : finalReason,
+        },
+    });
+};
     useEffect(() => {
         return () => {
             if (replayIntervalRef.current)
@@ -1411,57 +1429,106 @@ const GsoDashboard = () => {
                     />
                 </Card>
 
-                {/* 6. OVERRIDE DIALOG */}
-                <Dialog open={showOverrideDialog} onOpenChange={setShowOverrideDialog}>
-                    <DialogContent className="sm:max-w-md bg-[#121829] border-slate-800 text-white">
-                        <div className="space-y-4">
-                            <h2 className="text-lg font-bold flex items-center gap-2">
-                                <Wrench className="h-5 w-5 text-amber-500" /> Manual Override
-                            </h2>
+               {/* 6. OVERRIDE DIALOG */}
+<Dialog open={showOverrideDialog} onOpenChange={setShowOverrideDialog}>
+    <DialogContent className="sm:max-w-md bg-[#121829] border-slate-800 text-white">
+        <div className="space-y-4">
+            <h2 className="text-lg font-bold flex items-center gap-2">
+                <Wrench className="h-5 w-5 text-amber-500" /> Manual Override
+            </h2>
 
-                            <div className="bg-amber-500/10 border border-amber-500/20 p-3 rounded-lg text-xs text-amber-200">
-                                <p>This will force-complete the trip. Use this only if the driver's GPS failed or the phone lost battery.</p>
-                            </div>
+            <div className="bg-amber-500/10 border border-amber-500/20 p-3 rounded-lg text-xs text-amber-200">
+                <p>This will force-complete the trip. Use this only if the driver's GPS failed or the phone lost battery.</p>
+            </div>
 
-                            <div>
-                                <label className="text-xs text-slate-400">Manual Distance (km)</label>
-                                <Input
-                                    type="number"
-                                    step="0.01"
-                                    value={overrideData.manual_distance_km}
-                                    onChange={(e) => setOverrideData(prev => ({ ...prev, manual_distance_km: e.target.value }))}
-                                    className="mt-1 bg-[#0b101c] border-slate-700 text-white"
-                                    placeholder="Enter distance from odometer..."
-                                />
-                            </div>
+            {/* Manual Distance */}
+            <div>
+                <label className="text-xs text-slate-400">Manual Distance (km)</label>
+                <Input
+                    type="number"
+                    step="0.01"
+                    value={overrideData.manual_distance_km}
+                    onChange={(e) =>
+                        setOverrideData((prev) => ({ ...prev, manual_distance_km: e.target.value }))
+                    }
+                    className="mt-1 bg-[#0b101c] border-slate-700 text-white"
+                    placeholder="Enter distance from odometer..."
+                />
+            </div>
 
-                            <div>
-                                <label className="text-xs text-slate-400">Reason for Override</label>
-                                <Textarea
-                                    value={overrideData.override_reason}
-                                    onChange={(e) => setOverrideData(prev => ({ ...prev, override_reason: e.target.value }))}
-                                    className="mt-1 bg-[#0b101c] border-slate-700 text-white resize-none"
-                                    rows={3}
-                                    placeholder="e.g. Driver's phone battery drained during the trip."
-                                />
-                            </div>
+            {/* ✅ OVERRIDE REASON DROPDOWN */}
+            <div>
+                <label className="text-xs text-slate-400">
+                    Reason for Override <span className="text-red-500">*</span>
+                </label>
+                <select
+                    value={overrideData.override_reason}
+                    onChange={(e) =>
+                        setOverrideData((prev) => ({
+                            ...prev,
+                            override_reason: e.target.value,
+                            // reset custom text when switching away from "Others"
+                            override_custom:
+                                e.target.value === OVERRIDE_CUSTOM ? prev.override_custom : "",
+                        }))
+                    }
+                    className="mt-1 w-full bg-[#0b101c] border border-slate-700 text-white h-10 rounded-md px-3 text-sm outline-none focus:border-amber-500"
+                >
+                    <option value="" disabled>Select reason...</option>
+                    {OVERRIDE_REASONS.map((r) => (
+                        <option key={r} value={r}>{r}</option>
+                    ))}
+                </select>
+            </div>
 
-                            <div className="flex justify-end gap-2 pt-2">
-                                <Button variant="outline" onClick={() => setShowOverrideDialog(false)} className="border-slate-700 text-slate-300">
-                                    Cancel
-                                </Button>
-                                <Button
-                                    onClick={handleConfirmOverride}
-                                    disabled={forceCompleteMutation.isPending || !overrideData.override_reason}
-                                    className="bg-amber-600 hover:bg-amber-700 text-white font-bold"
-                                >
-                                    {forceCompleteMutation.isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Check className="h-4 w-4 mr-2" />}
-                                    Confirm Override
-                                </Button>
-                            </div>
-                        </div>
-                    </DialogContent>
-                </Dialog>
+            {/* ✅ CUSTOM TEXT (only when "Others" is selected) */}
+            {overrideData.override_reason === OVERRIDE_CUSTOM && (
+                <div>
+                    <label className="text-xs text-slate-400">
+                        Please specify <span className="text-red-500">*</span>
+                    </label>
+                    <Textarea
+                        value={overrideData.override_custom}
+                        onChange={(e) =>
+                            setOverrideData((prev) => ({ ...prev, override_custom: e.target.value }))
+                        }
+                        className="mt-1 bg-[#0b101c] border-slate-700 text-white resize-none"
+                        rows={3}
+                        placeholder="Type your reason here..."
+                        autoFocus
+                    />
+                </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+                <Button
+                    variant="outline"
+                    onClick={() => setShowOverrideDialog(false)}
+                    className="border-slate-700 text-slate-300"
+                >
+                    Cancel
+                </Button>
+                <Button
+                    onClick={handleConfirmOverride}
+                    disabled={
+                        forceCompleteMutation.isPending ||
+                        !overrideData.override_reason ||
+                        (overrideData.override_reason === OVERRIDE_CUSTOM &&
+                            !overrideData.override_custom.trim())
+                    }
+                    className="bg-amber-600 hover:bg-amber-700 text-white font-bold"
+                >
+                    {forceCompleteMutation.isPending ? (
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    ) : (
+                        <Check className="h-4 w-4 mr-2" />
+                    )}
+                    Confirm Override
+                </Button>
+            </div>
+        </div>
+    </DialogContent>
+</Dialog>
 
                 {/* 7. VALIDATE DIALOG (Pending Validation ONLY) */}
                 <Dialog open={showValidateDialog} onOpenChange={setShowValidateDialog}>
