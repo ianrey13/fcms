@@ -57,6 +57,7 @@ import {
     Landmark,
     FileText,
     ExternalLink,
+    Sparkles, // Added for Insights icon
 } from "lucide-react";
 import {
     Cell,
@@ -418,7 +419,7 @@ const MayorDashboard = () => {
             }));
     }, [departmentBudgets]);
 
-        // ✅ Filter transactions para sa selected Pie Department (MO-CHARGE AWARE)
+    // ✅ Filter transactions para sa selected Pie Department (MO-CHARGE AWARE)
     const selectedDeptTransactions = useMemo(() => {
         if (!selectedPieDept) return [];
         
@@ -734,6 +735,69 @@ const MayorDashboard = () => {
     }, [fuelPriceData, fuelPage]);
 
     const totalPages = Math.ceil(fuelPriceData.length / itemsPerPage) || 1;
+
+    // ✅ DYNAMIC INSIGHTS GENERATOR
+    const insights = useMemo(() => {
+        if (departmentBudgets.length === 0) return [];
+
+        const generated = [];
+
+        // 1. Highest Allocation
+        const highestAllocDept = departmentBudgets[0];
+        generated.push({
+            label: "HIGHEST ALLOCATION",
+            text: `${highestAllocDept.department_name} has the largest budget with ${formatCurrency(highestAllocDept.allocated)} allocated.`
+        });
+
+        // 2. Highest Utilization
+        const highestUtilDept = [...departmentBudgets].sort((a, b) => b.utilization - a.utilization)[0];
+        if (highestUtilDept.utilization > 0) {
+            generated.push({
+                label: "HIGHEST UTILIZATION",
+                text: `${highestUtilDept.department_name} leads in fund usage, having spent ${highestUtilDept.utilization.toFixed(1)}% of its allocation.`
+            });
+        }
+
+        // 3. Most Active Department
+        const deptTxCounts = {};
+        approvedTicketsRaw.forEach(t => {
+            if (t.status !== 'rejected') {
+                deptTxCounts[t.department_name] = (deptTxCounts[t.department_name] || 0) + 1;
+            }
+        });
+        
+        let mostActiveDept = null;
+        let maxTx = 0;
+        Object.keys(deptTxCounts).forEach(dept => {
+            if (deptTxCounts[dept] > maxTx) {
+                maxTx = deptTxCounts[dept];
+                mostActiveDept = dept;
+            }
+        });
+
+        if (mostActiveDept) {
+            generated.push({
+                label: "MOST ACTIVE",
+                text: `${mostActiveDept} has the highest number of released trips at ${maxTx} transactions.`
+            });
+        }
+
+        // 4. Budget Alert / Status
+        const lowBudgetDept = departmentBudgets.find(d => d.allocated > 0 && (d.allocated - d.spent) / d.allocated < 0.15);
+        if (lowBudgetDept) {
+            generated.push({
+                label: "BUDGET ALERT",
+                text: `Warning: ${lowBudgetDept.department_name} has critically low remaining funds (below 15% of allocation).`
+            });
+        } else {
+            generated.push({
+                label: "HEALTHY BUDGET",
+                text: `All departments are maintaining healthy budget levels with more than 15% remaining.`
+            });
+        }
+
+        return generated;
+    }, [departmentBudgets, approvedTicketsRaw]);
 
     if (approvedLoading || budgetLoading) return <SkeletonPage />;
 
@@ -1235,6 +1299,40 @@ const MayorDashboard = () => {
                     </div>
                 </Card>
             </div>
+
+            {/* ✅ NEW: SMART INSIGHTS SECTION */}
+            {insights.length > 0 && (
+                <div className="mb-6">
+                    <Card className="bg-[#121829] border border-slate-800 rounded-2xl shadow-lg p-6">
+                        <div className="flex items-center gap-3 mb-4 pb-4 border-b border-slate-800">
+                            <div className="p-2 bg-blue-500/20 rounded-lg">
+                                <Sparkles className="h-5 w-5 text-blue-400" />
+                            </div>
+                            <div>
+                                <h3 className="font-bold text-white text-lg">
+                                    Insights
+                                </h3>
+                                <p className="text-xs text-slate-400">
+                                    A plain-language summary of your dashboard
+                                </p>
+                            </div>
+                        </div>
+                        
+                        <div className="space-y-4">
+                            {insights.map((insight, idx) => (
+                                <div key={idx} className="flex flex-col gap-1">
+                                    <h4 className="text-[10px] font-bold text-pink-400 uppercase tracking-wider">
+                                        {insight.label}
+                                    </h4>
+                                    <p className="text-sm text-slate-300 leading-relaxed">
+                                        {insight.text}
+                                    </p>
+                                </div>
+                            ))}
+                        </div>
+                    </Card>
+                </div>
+            )}
 
             {/* 3. Middle Row: Top Consumers & Trend */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
