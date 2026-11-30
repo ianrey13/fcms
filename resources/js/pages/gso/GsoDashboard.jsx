@@ -42,7 +42,7 @@ import {
     Eye,
     Play,
     Square,
-    Lightbulb,
+    Sparkles, // ✅ GIDUGANG PARA SA INSIGHTS
     TrendingUp,
     Users,
 } from "lucide-react";
@@ -81,7 +81,6 @@ const toNum = (v) => {
     return Number.isFinite(n) ? n : 0;
 };
 
-// ✅ Robust ticket-number resolver (gi-fix ang pending validation)
 const getTicketNumber = (trip) =>
     trip?.ticket_number ||
     trip?.trip_ticket_number ||
@@ -377,7 +376,6 @@ const GsoDashboard = () => {
     const utilizationPct =
         totalVehicles > 0 ? Math.round((inUse / totalVehicles) * 100) : 0;
 
-    // ✅ Only in_transit / paused trips (for override)
     const inTransitTrips = useMemo(
         () => activeTrips.filter((t) => t.status === "in_transit" || t.status === "paused"),
         [activeTrips],
@@ -414,10 +412,41 @@ const GsoDashboard = () => {
         return result.slice(0, 8);
     }, [vehicles, searchTerm, deptFilter]);
 
-    // ✅ SMART INSIGHTS CALCULATION
-    const smartInsights = useMemo(() => {
+    // ✅ PLAIN LANGUAGE INSIGHTS (Paragraphs)
+    const textInsights = useMemo(() => {
         if (allTrips.length === 0) return null;
 
+        // 1. FUEL CONSUMPTION INSIGHT
+        let totalLiters = 0;
+        let totalDistance = 0;
+        const deptFuel = {};
+        
+        allTrips.forEach(t => {
+            if (['closed', 'completed', 'pending_gso_validation'].includes(t.status)) {
+                const liters = parseFloat(t.actual_fuel_used) || 0;
+                const distance = parseFloat(t.actual_distance_km) || 0;
+                const deptName = t.department?.department_name || "Unknown";
+
+                totalLiters += liters;
+                totalDistance += distance;
+
+                if (!deptFuel[deptName]) deptFuel[deptName] = 0;
+                deptFuel[deptName] += liters;
+            }
+        });
+
+        let topFuelDept = "N/A";
+        let maxFuelUsed = 0;
+        Object.entries(deptFuel).forEach(([dept, liters]) => {
+            if (liters > maxFuelUsed) {
+                maxFuelUsed = liters;
+                topFuelDept = dept;
+            }
+        });
+
+        const avgEfficiency = totalLiters > 0 ? (totalDistance / totalLiters).toFixed(2) : 0;
+
+        // 2. VEHICLE UTILIZATION INSIGHT
         const vehicleCounts = {};
         allTrips.forEach(t => {
             if (t.vehicle?.plate_number) {
@@ -433,6 +462,7 @@ const GsoDashboard = () => {
             }
         });
 
+        // 3. DRIVER INSIGHT
         const driverCounts = {};
         allTrips.forEach(t => {
             const driverName = t.driver_name || t.driver?.user?.full_name;
@@ -449,36 +479,36 @@ const GsoDashboard = () => {
             }
         });
 
-        const deptFuel = {};
-        allTrips.forEach(t => {
-            if (t.status === 'closed' || t.status === 'completed' || t.status === 'pending_gso_validation') {
-                const deptName = t.department?.department_name || "Unknown";
-                const liters = parseFloat(t.actual_fuel_used) || 0;
-                if (!deptFuel[deptName]) deptFuel[deptName] = 0;
-                deptFuel[deptName] += liters;
-            }
-        });
-
-        let topFuelDept = "N/A";
-        let maxFuelUsed = 0;
-        Object.entries(deptFuel).forEach(([dept, liters]) => {
-            if (liters > maxFuelUsed) {
-                maxFuelUsed = liters;
-                topFuelDept = dept;
-            }
-        });
-
+        // 4. TRIP STATUS SUMMARY
+        const completedCount = allTrips.filter(t => ['closed', 'completed'].includes(t.status)).length;
+        const activeCount = activeTrips.length;
+        const pendingCount = pendingValidation.length;
+        
         return {
-            busiestVehicle,
-            maxVehicleTrips,
-            topDriver,
-            maxDriverTrips,
-            pendingCount: pendingValidation.length,
-            activeCount: activeTrips.length,
-            topFuelDept,
-            maxFuelUsed
+            fuel: {
+                totalLiters: totalLiters.toFixed(2),
+                totalDistance: totalDistance.toFixed(2),
+                avgEfficiency,
+                topFuelDept,
+                maxFuelUsed: maxFuelUsed.toFixed(2)
+            },
+            vehicles: {
+                busiestVehicle,
+                maxVehicleTrips
+            },
+            drivers: {
+                topDriver,
+                maxDriverTrips
+            },
+            status: {
+                total: allTrips.length,
+                completedCount,
+                activeCount,
+                pendingCount
+            }
         };
-    }, [allTrips, pendingValidation, activeTrips]);
+    }, [allTrips, activeTrips, pendingValidation]);
+
 
     const vehicleLedgerBalances = useMemo(() => {
         const balances = {};
@@ -984,61 +1014,48 @@ const GsoDashboard = () => {
                     </div>
                 </div>
 
-                {/* ✅ SMART INSIGHTS SECTION */}
-                {smartInsights && (
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                        <Card className="bg-gradient-to-r from-blue-900/20 to-slate-900/40 border border-blue-500/20 rounded-2xl shadow-lg">
-                            <CardContent className="p-4 flex items-center gap-4">
-                                <div className="p-3 bg-blue-500/20 rounded-xl">
-                                    <Car className="h-5 w-5 text-blue-400" />
+                {/* ✅ SMART INSIGHTS SECTION (PLAIN TEXT) */}
+                {textInsights && (
+                    <Card className="bg-gradient-to-br from-[#121829] to-[#0b101c] border-slate-800 shadow-lg rounded-2xl overflow-hidden">
+                        <CardHeader className="border-b border-slate-800/50 pb-4 bg-slate-800/10">
+                            <div className="flex items-center gap-3">
+                                <div className="p-2 bg-purple-500/10 rounded-lg">
+                                    <Sparkles className="h-5 w-5 text-purple-400" />
                                 </div>
                                 <div>
-                                    <p className="text-[10px] text-blue-300 font-bold uppercase tracking-wider mb-1">Busiest Vehicle</p>
-                                    <p className="text-sm font-bold text-white truncate">{smartInsights.busiestVehicle}</p>
-                                    <p className="text-xs text-slate-400">{smartInsights.maxVehicleTrips} trips logged</p>
+                                    <CardTitle className="text-white text-lg">Insights</CardTitle>
+                                    <p className="text-xs text-slate-400 mt-0.5">A plain-language summary of your dashboard</p>
                                 </div>
-                            </CardContent>
-                        </Card>
+                            </div>
+                        </CardHeader>
+                        <CardContent className="p-6 space-y-6">
+                            
+                            {/* FUEL CONSUMPTION */}
+                            <div className="space-y-2">
+                                <h4 className="text-[10px] font-bold text-orange-400 uppercase tracking-wider">Fuel Consumption</h4>
+                                <p className="text-sm text-slate-300 leading-relaxed">
+                                    Your fleet has consumed a total of <strong className="text-white">{textInsights.fuel.totalLiters} liters</strong> over <strong className="text-white">{textInsights.fuel.totalDistance} km</strong>, resulting in an average fleet efficiency of <strong className="text-emerald-400">{textInsights.fuel.avgEfficiency} km/L</strong>. The <strong className="text-white">{textInsights.fuel.topFuelDept}</strong> is the highest fuel consumer, using <strong className="text-white">{textInsights.fuel.maxFuelUsed} liters</strong>.
+                                </p>
+                            </div>
 
-                        <Card className="bg-gradient-to-r from-emerald-900/20 to-slate-900/40 border border-emerald-500/20 rounded-2xl shadow-lg">
-                            <CardContent className="p-4 flex items-center gap-4">
-                                <div className="p-3 bg-emerald-500/20 rounded-xl">
-                                    <Users className="h-5 w-5 text-emerald-400" />
-                                </div>
-                                <div>
-                                    <p className="text-[10px] text-emerald-300 font-bold uppercase tracking-wider mb-1">Top Driver</p>
-                                    <p className="text-sm font-bold text-white truncate">{smartInsights.topDriver}</p>
-                                    <p className="text-xs text-slate-400">{smartInsights.maxDriverTrips} trips handled</p>
-                                </div>
-                            </CardContent>
-                        </Card>
+                            {/* TRIP STATUS */}
+                            <div className="space-y-2">
+                                <h4 className="text-[10px] font-bold text-blue-400 uppercase tracking-wider">Trip Overview</h4>
+                                <p className="text-sm text-slate-300 leading-relaxed">
+                                    There are currently <strong className="text-white">{textInsights.status.activeCount} active trips</strong> on the road. Out of <strong className="text-white">{textInsights.status.total} total recorded trips</strong>, <strong className="text-white">{textInsights.status.completedCount} are completed</strong>, and <strong className="text-white">{textInsights.status.pendingCount} are pending GSO validation</strong>.
+                                </p>
+                            </div>
 
-                        <Card className="bg-gradient-to-r from-amber-900/20 to-slate-900/40 border border-amber-500/20 rounded-2xl shadow-lg">
-                            <CardContent className="p-4 flex items-center gap-4">
-                                <div className="p-3 bg-amber-500/20 rounded-xl">
-                                    <Lightbulb className="h-5 w-5 text-amber-400" />
-                                </div>
-                                <div>
-                                    <p className="text-[10px] text-amber-300 font-bold uppercase tracking-wider mb-1">Needs Attention</p>
-                                    <p className="text-sm font-bold text-white">{smartInsights.pendingCount} Pending</p>
-                                    <p className="text-xs text-slate-400">{smartInsights.activeCount} active trips</p>
-                                </div>
-                            </CardContent>
-                        </Card>
+                            {/* VEHICLE & DRIVER */}
+                            <div className="space-y-2">
+                                <h4 className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider">Vehicle & Driver</h4>
+                                <p className="text-sm text-slate-300 leading-relaxed">
+                                    Vehicle <strong className="text-white">{textInsights.vehicles.busiestVehicle}</strong> is your busiest unit, logging <strong className="text-white">{textInsights.vehicles.maxVehicleTrips} trips</strong>. Meanwhile, <strong className="text-white">{textInsights.drivers.topDriver}</strong> leads the team with <strong className="text-white">{textInsights.drivers.maxDriverTrips} handled trips</strong>.
+                                </p>
+                            </div>
 
-                        <Card className="bg-gradient-to-r from-orange-900/20 to-slate-900/40 border border-orange-500/20 rounded-2xl shadow-lg">
-                            <CardContent className="p-4 flex items-center gap-4">
-                                <div className="p-3 bg-orange-500/20 rounded-xl">
-                                    <Fuel className="h-5 w-5 text-orange-400" />
-                                </div>
-                                <div>
-                                    <p className="text-[10px] text-orange-300 font-bold uppercase tracking-wider mb-1">Top Fuel Consumer</p>
-                                    <p className="text-sm font-bold text-white truncate">{smartInsights.topFuelDept}</p>
-                                    <p className="text-xs text-slate-400">{smartInsights.maxFuelUsed.toFixed(2)} Liters used</p>
-                                </div>
-                            </CardContent>
-                        </Card>
-                    </div>
+                        </CardContent>
+                    </Card>
                 )}
 
                 {/* 2. STATS CARDS */}
