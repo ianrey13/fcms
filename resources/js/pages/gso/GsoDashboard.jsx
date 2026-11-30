@@ -1203,20 +1203,7 @@ const [overrideData, setOverrideData] = useState({
         <p className="text-sm text-slate-300 leading-relaxed">
             {textInsights.fuelBalance.message}
         </p>
-        <div className="grid grid-cols-3 gap-2 mt-3">
-            <div className="rounded-lg bg-red-500/10 border border-red-500/30 p-2 text-center">
-                <p className="text-[10px] uppercase text-red-400">Critical</p>
-                <p className="text-lg font-bold text-red-400">{textInsights.fuelBalance.critical}</p>
-            </div>
-            <div className="rounded-lg bg-yellow-500/10 border border-yellow-500/30 p-2 text-center">
-                <p className="text-[10px] uppercase text-yellow-400">Low</p>
-                <p className="text-lg font-bold text-yellow-400">{textInsights.fuelBalance.low}</p>
-            </div>
-            <div className="rounded-lg bg-green-500/10 border border-green-500/30 p-2 text-center">
-                <p className="text-[10px] uppercase text-green-400">Sufficient</p>
-                <p className="text-lg font-bold text-green-400">{textInsights.fuelBalance.sufficient}</p>
-            </div>
-        </div>
+      
     </div>
 
    
