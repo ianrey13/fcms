@@ -502,102 +502,119 @@ const [overrideData, setOverrideData] = useState({
         return pendingValidation.slice(start, start + PAGE_SIZE);
     }, [pendingValidation, validationPage]);
 
-    // ✅ PLAIN LANGUAGE INSIGHTS (Paragraphs)
     const textInsights = useMemo(() => {
-        if (allTrips.length === 0) return null;
+    if (allTrips.length === 0 && vehicles.length === 0) return null;
 
-        // 1. FUEL CONSUMPTION INSIGHT
-        let totalLiters = 0;
-        let totalDistance = 0;
-        const deptFuel = {};
-        
-        allTrips.forEach(t => {
-            if (['closed', 'completed', 'pending_gso_validation'].includes(t.status)) {
-                const liters = parseFloat(t.actual_fuel_used) || 0;
-                const distance = parseFloat(t.actual_distance_km) || 0;
-                const deptName = t.department?.department_name || "Unknown";
+    // ============================================
+    // 1. FUEL BALANCE (replaces Fuel Consumption)
+    // ============================================
+    let critical = 0;
+    let low = 0;
+    let sufficient = 0;
 
-                totalLiters += liters;
-                totalDistance += distance;
+    vehicles.forEach((v) => {
+        const currentFuel =
+            vehicleLedgerBalances[v.vehicle_id] !== undefined
+                ? vehicleLedgerBalances[v.vehicle_id]
+                : toNum(v.current_fuel_balance);
 
-                if (!deptFuel[deptName]) deptFuel[deptName] = 0;
-                deptFuel[deptName] += liters;
-            }
-        });
+        const tankCap = toNum(v.tank_capacity) || 60;
+        if (tankCap <= 0) return;
 
-        let topFuelDept = "N/A";
-        let maxFuelUsed = 0;
-        Object.entries(deptFuel).forEach(([dept, liters]) => {
-            if (liters > maxFuelUsed) {
-                maxFuelUsed = liters;
-                topFuelDept = dept;
-            }
-        });
+        const pct = (currentFuel / tankCap) * 100;
+        if (pct <= 20) critical++;
+        else if (pct <= 50) low++;
+        else sufficient++;
+    });
 
-        const avgEfficiency = totalLiters > 0 ? (totalDistance / totalLiters).toFixed(2) : 0;
+    const totalWithFuel = critical + low + sufficient;
 
-        // 2. VEHICLE UTILIZATION INSIGHT
-        const vehicleCounts = {};
-        allTrips.forEach(t => {
-            if (t.vehicle?.plate_number) {
-                vehicleCounts[t.vehicle.plate_number] = (vehicleCounts[t.vehicle.plate_number] || 0) + 1;
-            }
-        });
-        let busiestVehicle = "N/A";
-        let maxVehicleTrips = 0;
-        Object.entries(vehicleCounts).forEach(([plate, count]) => {
-            if (count > maxVehicleTrips) {
-                maxVehicleTrips = count;
-                busiestVehicle = plate;
-            }
-        });
+    let fuelBalanceMsg = "";
+    if (totalWithFuel === 0) {
+        fuelBalanceMsg = "No vehicles with fuel data recorded yet.";
+    } else if (critical > 0) {
+        fuelBalanceMsg = `⚠️ ${critical} ${critical === 1 ? "vehicle is" : "vehicles are"} at CRITICAL fuel level (≤20%). ${low} low, ${sufficient} sufficient.`;
+    } else if (low > 0) {
+        fuelBalanceMsg = `${low} ${low === 1 ? "vehicle is" : "vehicles are"} at LOW fuel (21–50%). ${sufficient} sufficient, 0 critical.`;
+    } else {
+        fuelBalanceMsg = `All ${sufficient} ${sufficient === 1 ? "vehicle has" : "vehicles have"} SUFFICIENT fuel (>50%).`;
+    }
 
-        // 3. DRIVER INSIGHT
-        const driverCounts = {};
-        allTrips.forEach(t => {
-            const driverName = t.driver_name || t.driver?.user?.full_name;
-            if (driverName) {
-                driverCounts[driverName] = (driverCounts[driverName] || 0) + 1;
-            }
-        });
-        let topDriver = "N/A";
-        let maxDriverTrips = 0;
-        Object.entries(driverCounts).forEach(([name, count]) => {
-            if (count > maxDriverTrips) {
-                maxDriverTrips = count;
-                topDriver = name;
-            }
-        });
+    // ============================================
+    // 2. VEHICLE AVAILABILITY (replaces Trip Status)
+    // ============================================
+    // Serviceable = active + not under maintenance
+    const serviceableVehicles = vehicles.filter(
+        (v) => v.status === "active" && !v.maintenance_flag
+    );
 
-        // 4. TRIP STATUS SUMMARY
-        const completedCount = allTrips.filter(t => ['closed', 'completed'].includes(t.status)).length;
-        const activeCount = activeTrips.length;
-        const pendingCount = pendingValidation.length;
-        
-        return {
-            fuel: {
-                totalLiters: totalLiters.toFixed(2),
-                totalDistance: totalDistance.toFixed(2),
-                avgEfficiency,
-                topFuelDept,
-                maxFuelUsed: maxFuelUsed.toFixed(2)
-            },
-            vehicles: {
-                busiestVehicle,
-                maxVehicleTrips
-            },
-            drivers: {
-                topDriver,
-                maxDriverTrips
-            },
-            status: {
-                total: allTrips.length,
-                completedCount,
-                activeCount,
-                pendingCount
-            }
-        };
-    }, [allTrips, activeTrips, pendingValidation]);
+    // Vehicles currently assigned to a trip
+    // (activeTrips = vehicles on the road right now, status in_transit / paused)
+    const busyVehicleIds = new Set(
+        activeTrips
+            .map((t) => t.vehicle_id)
+            .filter(Boolean)
+    );
+
+    // Also include pending validation trips — they were just completed but the
+    // vehicle might still be flagged as in-use until GSO validates
+    pendingValidation.forEach((t) => {
+        if (t.vehicle_id) busyVehicleIds.add(t.vehicle_id);
+    });
+
+    const assignedCount = serviceableVehicles.filter((v) =>
+        busyVehicleIds.has(v.vehicle_id)
+    ).length;
+    const availableCount = serviceableVehicles.length - assignedCount;
+
+    let vehicleAvailMsg = "";
+    if (serviceableVehicles.length === 0) {
+        vehicleAvailMsg = "No serviceable vehicles found.";
+    } else if (availableCount === 0) {
+        vehicleAvailMsg = `⚠️ All ${serviceableVehicles.length} serviceable vehicles are currently assigned. No vehicles free for new trips.`;
+    } else {
+        vehicleAvailMsg = `${availableCount} of ${serviceableVehicles.length} serviceable ${availableCount === 1 ? "vehicle is" : "vehicles are"} available for new trips. ${assignedCount} currently assigned.`;
+    }
+
+    // ============================================
+    // 3. DRIVER INSIGHT (kept)
+    // ============================================
+    const driverCounts = {};
+    allTrips.forEach((t) => {
+        const driverName = t.driver_name || t.driver?.user?.full_name;
+        if (driverName) {
+            driverCounts[driverName] = (driverCounts[driverName] || 0) + 1;
+        }
+    });
+    let topDriver = "N/A";
+    let maxDriverTrips = 0;
+    Object.entries(driverCounts).forEach(([name, count]) => {
+        if (count > maxDriverTrips) {
+            maxDriverTrips = count;
+            topDriver = name;
+        }
+    });
+
+    return {
+        fuelBalance: {
+            critical,
+            low,
+            sufficient,
+            total: totalWithFuel,
+            message: fuelBalanceMsg,
+        },
+        vehicleAvailability: {
+            serviceableTotal: serviceableVehicles.length,
+            assigned: assignedCount,
+            available: availableCount,
+            message: vehicleAvailMsg,
+        },
+        drivers: {
+            topDriver,
+            maxDriverTrips,
+        },
+    };
+}, [allTrips, vehicles, activeTrips, pendingValidation, vehicleLedgerBalances]);
 
     const vehicleLedgerBalances = useMemo(() => {
         const balances = {};
@@ -1176,32 +1193,61 @@ const [overrideData, setOverrideData] = useState({
                             </div>
                         </CardHeader>
                         <CardContent className="p-6 space-y-6">
-                            
-                            {/* FUEL CONSUMPTION */}
-                            <div className="space-y-2">
-                                <h4 className="text-[10px] font-bold text-orange-400 uppercase tracking-wider">Fuel Consumption</h4>
-                                <p className="text-sm text-slate-300 leading-relaxed">
-                                    Your fleet has consumed a total of <strong className="text-white">{textInsights.fuel.totalLiters} liters</strong> over <strong className="text-white">{textInsights.fuel.totalDistance} km</strong>, resulting in an average fleet efficiency of <strong className="text-emerald-400">{textInsights.fuel.avgEfficiency} km/L</strong>. The <strong className="text-white">{textInsights.fuel.topFuelDept}</strong> is the highest fuel consumer, using <strong className="text-white">{textInsights.fuel.maxFuelUsed} liters</strong>.
-                                </p>
-                            </div>
 
-                            {/* TRIP STATUS */}
-                            <div className="space-y-2">
-                                <h4 className="text-[10px] font-bold text-blue-400 uppercase tracking-wider">Trip Overview</h4>
-                                <p className="text-sm text-slate-300 leading-relaxed">
-                                    There are currently <strong className="text-white">{textInsights.status.activeCount} active trips</strong> on the road. Out of <strong className="text-white">{textInsights.status.total} total recorded trips</strong>, <strong className="text-white">{textInsights.status.completedCount} are completed</strong>, and <strong className="text-white">{textInsights.status.pendingCount} are pending GSO validation</strong>.
-                                </p>
-                            </div>
+    {/* ✅ FUEL BALANCE */}
+    <div className="space-y-2">
+        <h4 className="text-[10px] font-bold text-orange-400 uppercase tracking-wider">Fuel Balance</h4>
+        <p className="text-sm text-slate-300 leading-relaxed">
+            {textInsights.fuelBalance.message}
+        </p>
+        <div className="grid grid-cols-3 gap-2 mt-3">
+            <div className="rounded-lg bg-red-500/10 border border-red-500/30 p-2 text-center">
+                <p className="text-[10px] uppercase text-red-400">Critical</p>
+                <p className="text-lg font-bold text-red-400">{textInsights.fuelBalance.critical}</p>
+            </div>
+            <div className="rounded-lg bg-yellow-500/10 border border-yellow-500/30 p-2 text-center">
+                <p className="text-[10px] uppercase text-yellow-400">Low</p>
+                <p className="text-lg font-bold text-yellow-400">{textInsights.fuelBalance.low}</p>
+            </div>
+            <div className="rounded-lg bg-green-500/10 border border-green-500/30 p-2 text-center">
+                <p className="text-[10px] uppercase text-green-400">Sufficient</p>
+                <p className="text-lg font-bold text-green-400">{textInsights.fuelBalance.sufficient}</p>
+            </div>
+        </div>
+    </div>
 
-                            {/* VEHICLE & DRIVER */}
-                            <div className="space-y-2">
-                                <h4 className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider">Vehicle & Driver</h4>
-                                <p className="text-sm text-slate-300 leading-relaxed">
-                                    Vehicle <strong className="text-white">{textInsights.vehicles.busiestVehicle}</strong> is your busiest unit, logging <strong className="text-white">{textInsights.vehicles.maxVehicleTrips} trips</strong>. Meanwhile, <strong className="text-white">{textInsights.drivers.topDriver}</strong> leads the team with <strong className="text-white">{textInsights.drivers.maxDriverTrips} handled trips</strong>.
-                                </p>
-                            </div>
+    {/* ✅ VEHICLE AVAILABILITY */}
+    <div className="space-y-2">
+        <h4 className="text-[10px] font-bold text-blue-400 uppercase tracking-wider">Vehicle Availability</h4>
+        <p className="text-sm text-slate-300 leading-relaxed">
+            {textInsights.vehicleAvailability.message}
+        </p>
+        <div className="grid grid-cols-3 gap-2 mt-3">
+            <div className="rounded-lg bg-slate-500/10 border border-slate-500/30 p-2 text-center">
+                <p className="text-[10px] uppercase text-slate-400">Serviceable</p>
+                <p className="text-lg font-bold text-white">{textInsights.vehicleAvailability.serviceableTotal}</p>
+            </div>
+            <div className="rounded-lg bg-orange-500/10 border border-orange-500/30 p-2 text-center">
+                <p className="text-[10px] uppercase text-orange-400">Assigned</p>
+                <p className="text-lg font-bold text-orange-400">{textInsights.vehicleAvailability.assigned}</p>
+            </div>
+            <div className="rounded-lg bg-green-500/10 border border-green-500/30 p-2 text-center">
+                <p className="text-[10px] uppercase text-green-400">Available</p>
+                <p className="text-lg font-bold text-green-400">{textInsights.vehicleAvailability.available}</p>
+            </div>
+        </div>
+    </div>
 
-                        </CardContent>
+    {/* ✅ DRIVER */}
+    <div className="space-y-2">
+        <h4 className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider">Top Driver</h4>
+        <p className="text-sm text-slate-300 leading-relaxed">
+            <strong className="text-white">{textInsights.drivers.topDriver}</strong> leads the team with{" "}
+            <strong className="text-white">{textInsights.drivers.maxDriverTrips} handled trips</strong>.
+        </p>
+    </div>
+
+</CardContent>
                     </Card>
                 )}
 
