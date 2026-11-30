@@ -125,7 +125,7 @@ const CAL_MONTHS = ["January", "February", "March", "April", "May", "June", "Jul
 const CAL_DAYS = ["S", "M", "T", "W", "T", "F", "S"];
 
 const getCalendarMatrix = (year, month) => {
-    const firstDay = new Date(year, month, 1).getDay();
+    let firstDay = new Date(year, month, 1).getDay();
     const daysInMonth = new Date(year, month + 1, 0).getDate();
     
     const matrix = [];
