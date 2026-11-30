@@ -1536,7 +1536,7 @@ class GsoController extends Controller
      *  MANUAL OVERRIDE: GSO force-completes a trip
      * Para sa mga scenario nga walay internet o na-lowbat ang phone sa driver.
      */
-    public function forceCompleteTrip(Request $request, $id)
+        public function forceCompleteTrip(Request $request, $id)
     {
         try {
             $user = $request->user();
@@ -1554,13 +1554,13 @@ class GsoController extends Controller
                 return response()->json(['errors' => $validator->errors()], 422);
             }
 
-            $ticket = TripTicket::with('gasSlip.fuelReceipt')->find($id);
+            $ticket = TripTicket::with('gasSlip.fuelReceipt', 'vehicle')->find($id);
 
             if (!$ticket) {
                 return response()->json(['success' => false, 'message' => 'Ticket not found'], 404);
             }
 
-            // Pwede i-force complete kung in_transit, acknowledged, funds_issued, o paused
+            // Pwede i-force complete kung active pa ang trip
             if (!in_array($ticket->status, ['in_transit', 'paused', 'acknowledged', 'funds_issued'])) {
                 return response()->json([
                     'success' => false,
@@ -1584,31 +1584,46 @@ class GsoController extends Controller
                 $currentSegment->save();
             }
 
-            // 2. I-save ang Manual Distance (kung gi-override ni GSO)
+            // 2. I-save ang Manual Distance
             if ($request->filled('manual_distance_km')) {
                 $ticket->actual_distance_km = $request->manual_distance_km;
             } else {
                 $ticket->actual_distance_km = $ticket->computeActualDistance();
             }
 
-            // 3. I-close na ang Trip Ticket (DIRETSO CLOSED, dili na muagi og validation)
+            // 3. Compute Fuel Used base sa distance (kay walay receipt)
+            // Kung naay receipt/liters, mugamit ta ato, pero kung wala, i-derive nato sa distance & efficiency
+            $efficiency = $ticket->vehicle->reference_efficiency ?? 10;
+            if ($efficiency < 6 || $efficiency > 20) $efficiency = 10;
+            
+            $computedFuelUsed = $ticket->actual_distance_km > 0 
+                ? ($ticket->actual_distance_km / $efficiency) 
+                : 0;
+
+            // Kung naay receipt nga na-upload, i-keep ang liters gikan sa receipt
+            if ($ticket->gasSlip && $ticket->gasSlip->fuelReceipt && $ticket->gasSlip->fuelReceipt->liters_availed > 0) {
+                $ticket->actual_fuel_used = $ticket->gasSlip->fuelReceipt->liters_availed;
+            } else {
+                // Kung wala, gamita ang computed fuel
+                $ticket->actual_fuel_used = $computedFuelUsed;
+            }
+
+            // 4. I-close na ang Trip Ticket
             $ticket->status = 'closed';
             $ticket->closed_by = $user->user_id;
             $ticket->closed_at = now();
-            $ticket->syncActuals();
             $ticket->save();
 
-            // 4. I-save ang override reason sa notes ug i-verify ang Gas Slip
+            // 5. I-save ang override reason sa notes ug i-verify ang Gas Slip
             if ($ticket->gasSlip) {
                 $ticket->gasSlip->reconciliation_note = "Manual Override by GSO ({$user->full_name}): " . $request->override_reason;
-                // I-set as verified kay gi-override na man ni GSO
                 $ticket->gasSlip->reconciliation_status = 'verified';
                 $ticket->gasSlip->reconciled_by = $user->user_id;
                 $ticket->gasSlip->reconciled_at = now();
                 $ticket->gasSlip->save();
             }
 
-            // 5. I-release ang sakyanan (Vehicle) - ibalik sa available
+            // 6. I-release ang sakyanan (Vehicle)
             if ($ticket->vehicle) {
                 $ticket->vehicle->is_on_trip = false;
                 $ticket->vehicle->current_trip_id = null;
@@ -1617,7 +1632,7 @@ class GsoController extends Controller
 
             DB::commit();
 
-            // 6. Recalculate Fuel Balance
+            // 7. Recalculate Fuel Balance
             if ($ticket->vehicle) {
                 try {
                     (new \App\Services\FuelLevelService())->recalculate($ticket->vehicle);
@@ -1625,12 +1640,6 @@ class GsoController extends Controller
                     Log::warning('Fuel recalc failed on force complete: ' . $e->getMessage());
                 }
             }
-
-            Log::info('Trip force-completed by GSO', [
-                'trip_id' => $id,
-                'gso_id' => $user->user_id,
-                'reason' => $request->override_reason
-            ]);
 
             return response()->json([
                 'success' => true,
