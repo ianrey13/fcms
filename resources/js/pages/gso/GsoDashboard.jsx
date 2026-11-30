@@ -1219,37 +1219,7 @@ const [overrideData, setOverrideData] = useState({
         </div>
     </div>
 
-    {/* ✅ VEHICLE AVAILABILITY */}
-    <div className="space-y-2">
-        <h4 className="text-[10px] font-bold text-blue-400 uppercase tracking-wider">Vehicle Availability</h4>
-        <p className="text-sm text-slate-300 leading-relaxed">
-            {textInsights.vehicleAvailability.message}
-        </p>
-        <div className="grid grid-cols-3 gap-2 mt-3">
-            <div className="rounded-lg bg-slate-500/10 border border-slate-500/30 p-2 text-center">
-                <p className="text-[10px] uppercase text-slate-400">Serviceable</p>
-                <p className="text-lg font-bold text-white">{textInsights.vehicleAvailability.serviceableTotal}</p>
-            </div>
-            <div className="rounded-lg bg-orange-500/10 border border-orange-500/30 p-2 text-center">
-                <p className="text-[10px] uppercase text-orange-400">Assigned</p>
-                <p className="text-lg font-bold text-orange-400">{textInsights.vehicleAvailability.assigned}</p>
-            </div>
-            <div className="rounded-lg bg-green-500/10 border border-green-500/30 p-2 text-center">
-                <p className="text-[10px] uppercase text-green-400">Available</p>
-                <p className="text-lg font-bold text-green-400">{textInsights.vehicleAvailability.available}</p>
-            </div>
-        </div>
-    </div>
-
-    {/* ✅ DRIVER */}
-    <div className="space-y-2">
-        <h4 className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider">Top Driver</h4>
-        <p className="text-sm text-slate-300 leading-relaxed">
-            <strong className="text-white">{textInsights.drivers.topDriver}</strong> leads the team with{" "}
-            <strong className="text-white">{textInsights.drivers.maxDriverTrips} handled trips</strong>.
-        </p>
-    </div>
-
+   
 </CardContent>
                     </Card>
                 )}
