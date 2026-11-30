@@ -418,39 +418,39 @@ const MayorDashboard = () => {
             }));
     }, [departmentBudgets]);
 
-    // ✅ Filter transactions para sa selected Pie Department (MO-CHARGE AWARE)
-      const selectedDeptTransactions = useMemo(() => {
+        // ✅ Filter transactions para sa selected Pie Department (MO-CHARGE AWARE)
+    const selectedDeptTransactions = useMemo(() => {
         if (!selectedPieDept) return [];
         
+        // Kuhaon ang code sa gi-click nga department
+        const selectedDeptObj = departmentBudgets.find(
+            (d) => d.department_name === selectedPieDept.name
+        );
+        const selectedCode = selectedDeptObj?.department_code?.toUpperCase();
+        const selectedName = selectedPieDept.name;
+
         return approvedTicketsRaw
             .filter((t) => {
-                
-                const selectedDeptObj = departmentBudgets.find(
-                    (d) => d.department_name === selectedPieDept.name
-                );
-                const selectedCode = selectedDeptObj?.department_code?.toUpperCase();
-                
-              
-                const ticketChargeCode = t.charge_to?.toUpperCase();
-                const ticketDeptCode = t.department_code?.toUpperCase();
-                
-              
-               
-               
-                
-                const isMatch = 
-                    (selectedCode && ticketChargeCode === selectedCode) ||
-                    (selectedCode && ticketDeptCode === selectedCode) ||
-                    (t.charge_to_department_name === selectedPieDept.name) ||
-                    (t.department_name === selectedPieDept.name && !t.is_cross_department);
+                // 1. Standard Match (Kung ang nag-request ug ang gi-charge kay parehas)
+                const isStandardMatch = 
+                    (t.department_name === selectedName) || 
+                    (t.department_code?.toUpperCase() === selectedCode);
 
-                return isMatch;
+                // 2. Cross-Department / Charge To Match 
+                // (Kung ang ticket gi-charge sa laing department, atong tsekan ang charge_to fields)
+                const isChargeToMatch = 
+                    (t.charge_to === selectedCode) || 
+                    (t.charge_to === selectedName) || 
+                    (t.charge_to_department_name === selectedName) ||
+                    (t.charge_to_department_id === selectedDeptObj?.department_id);
+
+                // I-return kung true ang bisan asa sa duha
+                return isStandardMatch || isChargeToMatch;
             })
             .sort((a, b) => new Date(b.trip_date) - new Date(a.trip_date));
     }, [approvedTicketsRaw, selectedPieDept, departmentBudgets]);
 
     // ✅ Selected department totals
-       // ✅ Selected department totals
     const selectedDeptTotals = useMemo(() => {
         if (!selectedPieDept) return null;
         
@@ -458,7 +458,7 @@ const MayorDashboard = () => {
             (d) => d.department_name === selectedPieDept.name,
         );
         
-        // Kalkulahon ang total released base sa nakit-an nga transactions
+        // ✅ Karon, base na sa selectedDeptTransactions ang totalReleased
         const totalReleased = selectedDeptTransactions.reduce(
             (sum, t) => sum + (parseFloat(t.amount_released) || 0),
             0,
