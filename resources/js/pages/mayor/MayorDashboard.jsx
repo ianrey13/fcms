@@ -528,12 +528,18 @@ const MayorDashboard = () => {
         }
 
         const deptSpent = {};
-        filteredTickets.forEach((t) => {
-            if (t.status === "rejected") return;
-            const cost = parseFloat(t.actual_fuel_cost) || 0;
-            if (!deptSpent[t.department_name]) deptSpent[t.department_name] = 0;
-            deptSpent[t.department_name] += cost;
-        });
+filteredTickets.forEach((t) => {
+    if (t.status === "rejected") return;
+    const cost = parseFloat(t.actual_fuel_cost) || 0;
+    
+    // ✅ Kung cross-department, i-credit sa charge_to department
+    const targetDept = 
+        t.charge_to_department_name || 
+        t.department_name;
+    
+    if (!deptSpent[targetDept]) deptSpent[targetDept] = 0;
+    deptSpent[targetDept] += cost;
+});
 
         let data = departmentBudgets
             .map((d) => ({
