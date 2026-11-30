@@ -1611,7 +1611,7 @@ class GsoController extends Controller
             // 6. I-release ang sakyanan (Vehicle)
             if ($ticket->vehicle) {
                 // $ticket->vehicle->is_on_trip = false;
-                $ticket->vehicle->current_trip_id = null;
+                // $ticket->vehicle->current_trip_id = null;
                 $ticket->vehicle->save();
             }
 
