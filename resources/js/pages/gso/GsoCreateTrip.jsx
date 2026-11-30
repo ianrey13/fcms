@@ -376,106 +376,115 @@ const GsoCreateTrip = () => {
         },
     });
 
-   const handleSubmit = async (e) => {
-    e.preventDefault();
+     const handleSubmit = async (e) => {
+        e.preventDefault();
 
-    const newErrors = {};
-    if (!formData.driver_id) newErrors.driver_id = "Required";
-    if (!formData.vehicle_id) newErrors.vehicle_id = "Required";
-    if (!formData.purpose) newErrors.purpose = "Required";
-    if (stops.filter(s => s.address && s.lat && s.lng).length === 0) {
-        newErrors.destination = "Required";
-    }
+        const newErrors = {};
+        if (!formData.driver_id) newErrors.driver_id = "Required";
+        if (!formData.vehicle_id) newErrors.vehicle_id = "Required";
+        
+        // ✅ 1. SIGUROHA NGA NAAY VALUE UG MA-TRIM (tangtangon ang spaces sa kilid)
+        const finalPurpose = formData.purpose ? formData.purpose.trim() : "";
+        if (!finalPurpose) newErrors.purpose = "Required";
 
-    if (Object.keys(newErrors).length > 0) {
-        setErrors(newErrors);
-        return toast.error("Please fill in all required fields.");
-    }
-
-    // ✅ CHECK KUNG BAG-O ANG PURPOSE, KUNG OO I-SAVE SA DATABASE
-    const purposeExists = departmentPurposes.some(
-        p => p.toLowerCase() === formData.purpose.trim().toLowerCase()
-    );
-
-    if (!purposeExists && formData.department_id) {
-        try {
-            await gsoAPI.saveDepartmentPurpose({
-                department_id: formData.department_id,
-                purpose_name: formData.purpose.trim()
-            });
-            // Optional: Refresh purposes list locally
-            setDepartmentPurposes(prev => [...prev, formData.purpose.trim()]);
-        } catch (err) {
-            console.error("Failed to save new purpose", err);
+        if (stops.filter(s => s.address && s.lat && s.lng).length === 0) {
+            newErrors.destination = "Required";
         }
-    }
 
-    // ✅ Duplicate check (by coordinates)
-    const validStops = stops.filter(s => s.address && s.lat != null && s.lng != null);
-    const coordSet = new Set();
-    for (const stop of validStops) {
-        const key = `${stop.lat.toFixed(4)},${stop.lng.toFixed(4)}`;
-        if (coordSet.has(key)) {
-            toast.error("Duplicate destination detected. Please remove the duplicate stop.");
-            return;
+        if (Object.keys(newErrors).length > 0) {
+            setErrors(newErrors);
+            return toast.error("Please fill in all required fields.");
         }
-        coordSet.add(key);
-    }
 
-    // ✅ Build destination string — keep full location, append municipality
-    const destString = (() => {
-        const parts = stops
-            .filter(s => s.address)
-            .map(s => s.address.trim());
-
-        if (parts.length === 0) return "";
-
-        // Dedupe (case-insensitive) while preserving order
-        const seen = new Set();
-        const uniqueParts = parts.filter(p => {
-            const key = p.toLowerCase();
-            if (seen.has(key)) return false;
-            seen.add(key);
-            return true;
-        });
-
-        // Check if ALL stops are within Laguindingan
-        const allInLaguindingan = uniqueParts.every(p =>
-            p.toLowerCase().includes("laguindingan")
+        // ✅ 2. CHECK KUNG BAG-O ANG PURPOSE, KUNG OO I-SAVE SA DATABASE
+        const purposeExists = departmentPurposes.some(
+            p => p.toLowerCase() === finalPurpose.toLowerCase()
         );
 
-        if (allInLaguindingan) {
-            // Extract just the barangay/location name (first comma chunk)
-            const names = uniqueParts.map(p => p.split(",")[0].trim());
-            return `${names.join(", ")}, Laguindingan, Misamis Oriental`;
+        if (!purposeExists && formData.department_id) {
+            try {
+                await gsoAPI.saveDepartmentPurpose({
+                    department_id: formData.department_id,
+                    purpose_name: finalPurpose
+                });
+                // I-update ang local state para mogawas dayon sa datalist sunod
+                setDepartmentPurposes(prev => [...prev, finalPurpose]);
+            } catch (err) {
+                console.error("Failed to save new purpose", err);
+                // Dili nato i-block ang pag-create sa ticket kung mo-fail ang pag-save sa purpose list
+            }
         }
 
-        // Mixed destinations — keep full descriptions separated by "; "
-        return uniqueParts.join("; ");
-    })();
+        // ✅ 3. Duplicate check (by coordinates)
+        const validStops = stops.filter(s => s.address && s.lat != null && s.lng != null);
+        const coordSet = new Set();
+        for (const stop of validStops) {
+            const key = `${stop.lat.toFixed(4)},${stop.lng.toFixed(4)}`;
+            if (coordSet.has(key)) {
+                toast.error("Duplicate destination detected. Please remove the duplicate stop.");
+                return;
+            }
+            coordSet.add(key);
+        }
 
-    // ✅ Guard: ensure destination is non-empty and valid
-    if (
-        !destString ||
-        destString.trim() === "" ||
-        destString === ", Misamis Oriental" ||
-        destString === ", Laguindingan, Misamis Oriental"
-    ) {
-        toast.error("Please enter at least one valid destination before submitting.");
-        return;
-    }
+        // ✅ 4. Build destination string — keep full location, append municipality
+        const destString = (() => {
+            const parts = stops
+                .filter(s => s.address)
+                .map(s => s.address.trim());
 
-    const payload = {
-        ...formData,
-        destination: destString,
-        estimated_distance_km: tripEstimate?.distance_km || 0,
-        estimated_fuel_liters: tripEstimate?.estimated_liters || 0,
-        estimated_cost: tripEstimate?.estimated_cost || 0,
+            if (parts.length === 0) return "";
+
+            // Dedupe (case-insensitive) while preserving order
+            const seen = new Set();
+            const uniqueParts = parts.filter(p => {
+                const key = p.toLowerCase();
+                if (seen.has(key)) return false;
+                seen.add(key);
+                return true;
+            });
+
+            // Check if ALL stops are within Laguindingan
+            const allInLaguindingan = uniqueParts.every(p =>
+                p.toLowerCase().includes("laguindingan")
+            );
+
+            if (allInLaguindingan) {
+                // Extract just the barangay/location name (first comma chunk)
+                const names = uniqueParts.map(p => p.split(",")[0].trim());
+                return `${names.join(", ")}, Laguindingan, Misamis Oriental`;
+            }
+
+            // Mixed destinations — keep full descriptions separated by "; "
+            return uniqueParts.join("; ");
+        })();
+
+        // ✅ 5. Guard: ensure destination is non-empty and valid
+        if (
+            !destString ||
+            destString.trim() === "" ||
+            destString === ", Misamis Oriental" ||
+            destString === ", Laguindingan, Misamis Oriental"
+        ) {
+            toast.error("Please enter at least one valid destination before submitting.");
+            return;
+        }
+
+        // ✅ 6. I-pasa ang finalPurpose ngadto sa payload
+        const payload = {
+            ...formData,
+            purpose: finalPurpose, // <--- SIGURADO NA NI NGA NAAY VALUE
+            destination: destString,
+            estimated_distance_km: tripEstimate?.distance_km || 0,
+            estimated_fuel_liters: tripEstimate?.estimated_liters || 0,
+            estimated_cost: tripEstimate?.estimated_cost || 0,
+        };
+
+        // Optional: I-log nimo ni para ma-kita nimo sa Console nga naa gyud ang purpose
+        console.log("Submitting Payload:", payload);
+
+        createTripMutation.mutate(payload);
     };
-
-    createTripMutation.mutate(payload);
-};
-
     return (
         <div className="min-h-screen bg-[#090e1a] p-4 md:p-6 font-sans text-slate-200">
             <div className="max-w-7xl mx-auto space-y-6">
@@ -539,24 +548,59 @@ const GsoCreateTrip = () => {
                                     error={errors.vehicle_id}
                                 />
 
-                                <div className="space-y-1.5 md:col-span-2">
+                                                              <div className="space-y-1.5 md:col-span-2">
                                     <label className="text-sm font-medium text-slate-300 flex items-center gap-2">
                                         <FileText className="h-4 w-4 text-slate-400" /> Purpose <span className="text-red-500">*</span>
                                     </label>
-                                    {/* ✅ GIPULIHAN OG DATALIST */}
-                                    <Input 
-                                        list="purpose-options"
-                                        placeholder={formData.department_id ? "Select or type new purpose..." : "Select driver first to see purposes"}
-                                        value={formData.purpose} 
-                                        onChange={(e) => setFormData(prev => ({ ...prev, purpose: e.target.value }))} 
-                                        className={cn("bg-[#0b101c] border-slate-700 text-white h-12", errors.purpose && "border-red-500")} 
-                                        disabled={!formData.department_id}
-                                    />
-                                    <datalist id="purpose-options">
-                                        {departmentPurposes.map((purpose, idx) => (
-                                            <option key={idx} value={purpose} />
-                                        ))}
-                                    </datalist>
+                                    
+                                    {/* ✅ KUNG NAAY EXISTING PURPOSES UG DILI CUSTOM, IPAKITA ANG DROPDOWN */}
+                                    {!isCustomPurpose && departmentPurposes.length > 0 ? (
+                                        <div className="relative">
+                                            <select
+                                                value={formData.purpose}
+                                                onChange={(e) => {
+                                                    if (e.target.value === "ADD_NEW") {
+                                                        setIsCustomPurpose(true);
+                                                        setFormData(prev => ({ ...prev, purpose: "" }));
+                                                    } else {
+                                                        setFormData(prev => ({ ...prev, purpose: e.target.value }));
+                                                    }
+                                                }}
+                                                className={cn(
+                                                    "w-full bg-[#0b101c] border border-slate-700 text-white h-12 rounded-md px-3 outline-none focus:border-blue-500",
+                                                    errors.purpose && "border-red-500"
+                                                )}
+                                                disabled={!formData.department_id}
+                                            >
+                                                <option value="" disabled>Select a purpose...</option>
+                                                {departmentPurposes.map((p, idx) => (
+                                                    <option key={idx} value={p}>{p}</option>
+                                                ))}
+                                                <option value="ADD_NEW" className="text-blue-400 font-bold">+ Add New Purpose</option>
+                                            </select>
+                                        </div>
+                                    ) : (
+                                        /* ✅ KUNG WALAY EXISTING O GUSTO MAG-ADD BAG-O, IPAKITA ANG INPUT */
+                                        <div className="relative">
+                                            <Input 
+                                                placeholder="Type new purpose here..." 
+                                                value={formData.purpose} 
+                                                onChange={(e) => setFormData(prev => ({ ...prev, purpose: e.target.value }))} 
+                                                className={cn("bg-[#0b101c] border-slate-700 text-white h-12 pr-10", errors.purpose && "border-red-500")} 
+                                                disabled={!formData.department_id}
+                                            />
+                                            {departmentPurposes.length > 0 && (
+                                                <button 
+                                                    type="button"
+                                                    onClick={() => { setIsCustomPurpose(false); setFormData(prev => ({ ...prev, purpose: "" })); }}
+                                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-blue-400 hover:text-blue-300 font-medium"
+                                                >
+                                                    Cancel
+                                                </button>
+                                            )}
+                                        </div>
+                                    )}
+                                    {errors.purpose && <p className="text-red-400 text-xs flex items-center gap-1 mt-1"><AlertTriangle className="h-3 w-3" /> {errors.purpose}</p>}
                                 </div>
 
                                 <div className="space-y-1.5 md:col-span-2">
