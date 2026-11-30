@@ -120,6 +120,37 @@ const formatDateShort = (ds) =>
           })
         : "—";
 
+// ✅ CALENDAR HELPERS
+const CAL_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const CAL_DAYS = ["S", "M", "T", "W", "T", "F", "S"];
+
+const getCalendarMatrix = (year, month) => {
+    const firstDay = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    
+    const matrix = [];
+    let week = new Array(7).fill(null);
+    
+    for (let i = 0; i < firstDay; i++) {
+        week[i] = null;
+    }
+    
+    let day = 1;
+    while (day <= daysInMonth) {
+        for (let i = firstDay; i < 7; i++) {
+            if (day <= daysInMonth) {
+                week[i] = day;
+                day++;
+            }
+        }
+        matrix.push([...week]);
+        week = new Array(7).fill(null);
+        firstDay = 0;
+    }
+    
+    return matrix;
+};
+
 const StatusBadge = ({ status, actualCost }) => {
     let displayStatus = "Funds Issued";
     let colorClass = "text-blue-400";
@@ -277,6 +308,9 @@ const MayorDashboard = () => {
     const [topTimeFilter, setTopTimeFilter] = useState("this_month");
     const [topDeptFilter, setTopDeptFilter] = useState("all");
     const [trendDept, setTrendDept] = useState("all");
+
+    // ✅ Calendar State
+    const [calDate, setCalDate] = useState(new Date());
 
     // Transaction Filters
     const [transDept, setTransDept] = useState("all");
@@ -514,56 +548,6 @@ const MayorDashboard = () => {
         return data.slice(0, 4);
     }, [departmentBudgets, approvedTicketsRaw, topTimeFilter, topDeptFilter]);
 
-    const trendData = useMemo(() => {
-        const filtered = approvedTicketsRaw.filter(
-            (t) => trendDept === "all" || t.department_name === trendDept,
-        );
-        const monthlyGroups = {};
-        filtered.forEach((t) => {
-            if (!t.trip_date) return;
-            const date = new Date(t.trip_date);
-            const monthYear = date.toLocaleDateString("en-US", {
-                month: "short",
-                year: "numeric",
-            });
-            if (!monthlyGroups[monthYear])
-                monthlyGroups[monthYear] = { released: 0, dateObj: date };
-            monthlyGroups[monthYear].released +=
-                parseFloat(t.amount_released) || 0;
-        });
-
-        let totalWeeklySuggested = 0;
-        if (trendDept === "all") {
-            totalWeeklySuggested = departmentBudgets.reduce(
-                (sum, d) => sum + d.allocated / 52,
-                0,
-            );
-        } else {
-            const dept = departmentBudgets.find(
-                (d) => d.department_name === trendDept,
-            );
-            totalWeeklySuggested = dept ? dept.allocated / 52 : 0;
-        }
-
-        const sortedKeys = Object.keys(monthlyGroups).sort(
-            (a, b) => monthlyGroups[a].dateObj - monthlyGroups[b].dateObj,
-        );
-        if (sortedKeys.length === 0)
-            return [
-                {
-                    name: "No Data",
-                    released: 0,
-                    suggested: totalWeeklySuggested * 4.33,
-                },
-            ];
-
-        return sortedKeys.map((key) => ({
-            name: key,
-            released: monthlyGroups[key].released,
-            suggested: Math.round(totalWeeklySuggested * 4.33),
-        }));
-    }, [approvedTicketsRaw, trendDept, departmentBudgets]);
-
     const transactionsData = useMemo(() => {
         return approvedTicketsRaw
             .filter((t) => {
@@ -751,7 +735,7 @@ const MayorDashboard = () => {
 
     const totalPages = Math.ceil(fuelPriceData.length / itemsPerPage) || 1;
 
-    // ✅ DYNAMIC INSIGHTS GENERATOR (with new Trip Purpose + Fuel Balance + Vehicle Availability)
+    // ✅ DYNAMIC INSIGHTS GENERATOR
     const insights = useMemo(() => {
         if (departmentBudgets.length === 0 && approvedTicketsRaw.length === 0) {
             return [];
@@ -936,6 +920,36 @@ const MayorDashboard = () => {
 
         return generated;
     }, [departmentBudgets, approvedTicketsRaw]);
+
+    // ✅ CALENDAR COMPUTATION
+    const calendarData = useMemo(() => {
+        const year = calDate.getFullYear();
+        const month = calDate.getMonth();
+
+        // Filter by selected department if any
+        let filteredTxs = approvedTicketsRaw;
+        if (trendDept !== "all") {
+            filteredTxs = approvedTicketsRaw.filter(
+                (t) => t.department_name === trendDept || t.charge_to_department_name === trendDept
+            );
+        }
+
+        // Group by day of selected month
+        const dailyAmounts = {};
+        filteredTxs.forEach(t => {
+            if (!t.trip_date) return;
+            const d = new Date(t.trip_date);
+            if (d.getFullYear() === year && d.getMonth() === month) {
+                const day = d.getDate();
+                const amt = parseFloat(t.amount_released) || 0;
+                dailyAmounts[day] = (dailyAmounts[day] || 0) + amt;
+            }
+        });
+
+        // Build matrix
+        const matrix = getCalendarMatrix(year, month);
+        return { matrix, dailyAmounts, monthName: CAL_MONTHS[month], year };
+    }, [calDate, approvedTicketsRaw, trendDept]);
 
     if (approvedLoading || budgetLoading) return <SkeletonPage />;
 
@@ -1438,7 +1452,7 @@ const MayorDashboard = () => {
                 </Card>
             </div>
 
-            {/* ✅ SMART INSIGHTS SECTION (with new insights) */}
+            {/* ✅ SMART INSIGHTS SECTION */}
             {insights.length > 0 && (
                 <div className="mb-6">
                     <Card className="bg-[#121829] border border-slate-800 rounded-2xl shadow-lg p-6">
@@ -1472,8 +1486,9 @@ const MayorDashboard = () => {
                 </div>
             )}
 
-            {/* 3. Middle Row: Top Consumers & Trend */}
+            {/* 3. Middle Row: Top Consumers & Calendar */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+                {/* Top Consumers */}
                 <Card className="bg-[#121829] border border-slate-800 rounded-2xl shadow-lg p-5">
                     <div className="flex items-center justify-between mb-6">
                         <h3 className="font-bold text-white flex items-center gap-2">
@@ -1535,82 +1550,117 @@ const MayorDashboard = () => {
                     </div>
                 </Card>
 
+                {/* ✅ DISBURSEMENT ACTIVITY CALENDAR */}
                 <Card className="bg-[#121829] border border-slate-800 rounded-2xl shadow-lg p-5 relative">
                     <div className="flex items-center justify-between mb-6 z-20 relative">
                         <h3 className="font-bold text-white flex items-center gap-2">
-                            <TrendingUp className="h-4 w-4 text-emerald-400" />{" "}
-                            FUND TREND OVERVIEW
+                            <Calendar className="h-4 w-4 text-emerald-400" />{" "}
+                            Disbursement Activity
                         </h3>
 
-                        <CustomSelect
-                            value={trendDept}
-                            onChange={(val) => setTrendDept(val)}
-                            placeholder="All Departments"
-                            options={[
-                                { value: "all", label: "All Departments" },
-                                ...departmentBudgets.map((d) => ({
-                                    value: d.department_name,
-                                    label: d.department_name,
-                                })),
-                            ]}
-                        />
+                        <div className="flex items-center gap-3">
+                            {/* Month/Year Navigator */}
+                            <div className="flex items-center gap-1 bg-slate-800/50 rounded-lg p-1">
+                                <button
+                                    onClick={() =>
+                                        setCalDate(
+                                            new Date(
+                                                calDate.getFullYear(),
+                                                calDate.getMonth() - 1,
+                                                1
+                                            )
+                                        )
+                                    }
+                                    className="p-1 hover:bg-slate-700 rounded text-slate-400 hover:text-white"
+                                >
+                                    <ChevronLeft className="h-4 w-4" />
+                                </button>
+                                <span className="text-xs font-bold text-white px-2 min-w-[100px] text-center">
+                                    {calendarData.monthName} {calendarData.year}
+                                </span>
+                                <button
+                                    onClick={() =>
+                                        setCalDate(
+                                            new Date(
+                                                calDate.getFullYear(),
+                                                calDate.getMonth() + 1,
+                                                1
+                                            )
+                                        )
+                                    }
+                                    className="p-1 hover:bg-slate-700 rounded text-slate-400 hover:text-white"
+                                >
+                                    <ChevronRight className="h-4 w-4" />
+                                </button>
+                            </div>
+
+                            {/* Department Filter */}
+                            <CustomSelect
+                                value={trendDept}
+                                onChange={(val) => setTrendDept(val)}
+                                placeholder="All Departments"
+                                options={[
+                                    { value: "all", label: "All Departments" },
+                                    ...departmentBudgets.map((d) => ({
+                                        value: d.department_name,
+                                        label: d.department_name,
+                                    })),
+                                ]}
+                            />
+                        </div>
                     </div>
 
-                    <div className="h-[180px] w-full relative z-10">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <LineChart
-                                data={trendData}
-                                margin={{
-                                    top: 10,
-                                    right: 10,
-                                    left: -20,
-                                    bottom: 0,
-                                }}
-                            >
-                                <XAxis
-                                    dataKey="name"
-                                    axisLine={false}
-                                    tickLine={false}
-                                    tick={{ fontSize: 10, fill: "#64748b" }}
-                                    dy={10}
-                                />
-                                <YAxis
-                                    axisLine={false}
-                                    tickLine={false}
-                                    tick={{ fontSize: 10, fill: "#64748b" }}
-                                    tickFormatter={(val) =>
-                                        `₱${val / 1000000}M`
-                                    }
-                                />
-                                <Tooltip
-                                    contentStyle={{
-                                        backgroundColor: "#0f172a",
-                                        border: "1px solid #1e293b",
-                                        borderRadius: "8px",
-                                        fontSize: "12px",
-                                    }}
-                                    itemStyle={{ color: "#fff" }}
-                                    formatter={(val) => formatCurrency(val)}
-                                />
-                                <Line
-                                    type="monotone"
-                                    name="Amount Released"
-                                    dataKey="released"
-                                    stroke="#3b82f6"
-                                    strokeWidth={2}
-                                    dot={{ r: 4 }}
-                                />
-                                <Line
-                                    type="monotone"
-                                    name="Weekly Suggested Baseline"
-                                    dataKey="suggested"
-                                    stroke="#10b981"
-                                    strokeWidth={2}
-                                    strokeDasharray="5 5"
-                                    dot={{ r: 4 }}
-                                />
-                            </LineChart>
-                        </ResponsiveContainer>
+                    <div className="max-w-md mx-auto relative z-10">
+                        {/* Calendar Headers */}
+                        <div className="grid grid-cols-7 gap-1 mb-2">
+                            {CAL_DAYS.map((d, i) => (
+                                <div key={i} className="text-center text-[10px] font-bold text-slate-500 uppercase">
+                                    {d}
+                                </div>
+                            ))}
+                        </div>
+
+                        {/* Calendar Grid */}
+                        <div className="grid grid-cols-7 gap-1">
+                            {calendarData.matrix.flat().map((day, i) => {
+                                if (!day) return <div key={`empty-${i}`} className="aspect-square" />;
+
+                                const amount = calendarData.dailyAmounts[day] || 0;
+                                let bgClass = "bg-slate-800/50 text-slate-400"; // None
+                                if (amount > 0 && amount <= 3999) bgClass = "bg-emerald-600 text-white font-bold"; // ₱1–3,999
+                                else if (amount >= 4000 && amount <= 9999) bgClass = "bg-amber-500 text-white font-bold"; // ₱4k–9,999
+                                else if (amount >= 10000) bgClass = "bg-red-600 text-white font-bold"; // ₱10k+
+
+                                return (
+                                    <div
+                                        key={day}
+                                        className={cn(
+                                            "aspect-square flex items-center justify-center rounded-md text-xs cursor-default transition-colors",
+                                            bgClass
+                                        )}
+                                        title={`${calendarData.monthName} ${day}: ${amount > 0 ? formatCurrency(amount) : 'No disbursement'}`}
+                                    >
+                                        {day}
+                                    </div>
+                                );
+                            })}
+                        </div>
+
+                        {/* Legend */}
+                        <div className="flex flex-wrap items-center justify-center gap-4 mt-6 text-[10px] text-slate-400">
+                            <div className="flex items-center gap-1.5">
+                                <span className="h-3 w-3 rounded-full bg-emerald-600" /> ₱1–3,999
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                                <span className="h-3 w-3 rounded-full bg-amber-500" /> ₱4k–9,999
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                                <span className="h-3 w-3 rounded-full bg-red-600" /> ₱10k+
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                                <span className="h-3 w-3 rounded-full bg-slate-800 border border-slate-700" /> None
+                            </div>
+                        </div>
                     </div>
                 </Card>
             </div>
