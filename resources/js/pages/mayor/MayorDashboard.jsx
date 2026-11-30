@@ -921,35 +921,56 @@ const MayorDashboard = () => {
         return generated;
     }, [departmentBudgets, approvedTicketsRaw]);
 
-    // ✅ CALENDAR COMPUTATION
-    const calendarData = useMemo(() => {
-        const year = calDate.getFullYear();
-        const month = calDate.getMonth();
+   // ✅ CALENDAR COMPUTATION (Cross-Department / Charge To aware)
+const calendarData = useMemo(() => {
+    const year = calDate.getFullYear();
+    const month = calDate.getMonth();
 
-        // Filter by selected department if any
-        let filteredTxs = approvedTicketsRaw;
-        if (trendDept !== "all") {
-            filteredTxs = approvedTicketsRaw.filter(
-                (t) => t.department_name === trendDept || t.charge_to_department_name === trendDept
-            );
-        }
+    // Filter by selected department if any
+    let filteredTxs = approvedTicketsRaw;
+    
+    if (trendDept !== "all") {
+        // Pangitaon ang department object para makuha ang code
+        const selectedDeptObj = departmentBudgets.find(
+            (d) => d.department_name === trendDept
+        );
+        const selectedCode = selectedDeptObj?.department_code?.toUpperCase();
+        const selectedName = trendDept;
+        const selectedDeptId = selectedDeptObj?.department_id;
 
-        // Group by day of selected month
-        const dailyAmounts = {};
-        filteredTxs.forEach(t => {
-            if (!t.trip_date) return;
-            const d = new Date(t.trip_date);
-            if (d.getFullYear() === year && d.getMonth() === month) {
-                const day = d.getDate();
-                const amt = parseFloat(t.amount_released) || 0;
-                dailyAmounts[day] = (dailyAmounts[day] || 0) + amt;
-            }
+        filteredTxs = approvedTicketsRaw.filter((t) => {
+            // 1. Standard Match (nag-request ug nag-charge parehas)
+            const isStandardMatch = 
+                t.department_name === selectedName ||
+                t.department_code?.toUpperCase() === selectedCode;
+
+            // 2. Cross-Department / Charge To Match
+            const isChargeToMatch = 
+                t.charge_to === selectedCode ||
+                t.charge_to === selectedName ||
+                t.charge_to_department_name === selectedName ||
+                t.charge_to_department_id === selectedDeptId;
+
+            return isStandardMatch || isChargeToMatch;
         });
+    }
 
-        // Build matrix
-        const matrix = getCalendarMatrix(year, month);
-        return { matrix, dailyAmounts, monthName: CAL_MONTHS[month], year };
-    }, [calDate, approvedTicketsRaw, trendDept]);
+    // Group by day of selected month
+    const dailyAmounts = {};
+    filteredTxs.forEach(t => {
+        if (!t.trip_date) return;
+        const d = new Date(t.trip_date);
+        if (d.getFullYear() === year && d.getMonth() === month) {
+            const day = d.getDate();
+            const amt = parseFloat(t.amount_released) || 0;
+            dailyAmounts[day] = (dailyAmounts[day] || 0) + amt;
+        }
+    });
+
+    // Build matrix
+    const matrix = getCalendarMatrix(year, month);
+    return { matrix, dailyAmounts, monthName: CAL_MONTHS[month], year };
+}, [calDate, approvedTicketsRaw, trendDept, departmentBudgets]);
 
     if (approvedLoading || budgetLoading) return <SkeletonPage />;
 
