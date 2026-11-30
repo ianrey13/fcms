@@ -289,7 +289,9 @@ const GsoCreateTrip = () => {
     
     // ✅ BAG-ONG STATE PARA SA PURPOSES
     const [departmentPurposes, setDepartmentPurposes] = useState([]);
-const [isCustomPurpose, setIsCustomPurpose] = useState(false); 
+    // ✅ FIX: kini nga state ang kulang — gigamit sa JSX pero wala gi-declare
+    const [isCustomPurpose, setIsCustomPurpose] = useState(false);
+
     const { data: departments = [] } = useOptimizedQuery({
         queryKey: ["departments"],
         queryFn: async () => (await adminDepartmentAPI.getSelector()).data?.data || [],
@@ -308,6 +310,7 @@ const [isCustomPurpose, setIsCustomPurpose] = useState(false);
         const fetchPurposes = async () => {
             if (!formData.department_id) {
                 setDepartmentPurposes([]);
+                setIsCustomPurpose(false);   // ✅ reset custom mode
                 return;
             }
             try {
@@ -317,6 +320,8 @@ const [isCustomPurpose, setIsCustomPurpose] = useState(false);
                 }
             } catch (error) {
                 console.error("Failed to fetch purposes", error);
+            } finally {
+                setIsCustomPurpose(false);   // ✅ reset human sa load
             }
         };
         fetchPurposes();
@@ -348,10 +353,13 @@ const [isCustomPurpose, setIsCustomPurpose] = useState(false);
                 department_id: deptId?.toString() || "",
                 vehicle_id: "", 
                 charge_to: deptCode, 
+                purpose: "",                  // ✅ reset purpose kung mag-bag-o driver/dept
             }));
-            setErrors(prev => ({ ...prev, driver_id: "", department_id: "", vehicle_id: "", charge_to: "" }));
+            setErrors(prev => ({ ...prev, driver_id: "", department_id: "", vehicle_id: "", charge_to: "", purpose: "" }));
+            setIsCustomPurpose(false);        // ✅ balik sa dropdown mode
         } else {
             setFormData(prev => ({ ...prev, driver_id: "", department_id: "", vehicle_id: "", charge_to: "" }));
+            setIsCustomPurpose(false);
         }
     };
 
@@ -376,7 +384,7 @@ const [isCustomPurpose, setIsCustomPurpose] = useState(false);
         },
     });
 
-     const handleSubmit = async (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
 
         const newErrors = {};
@@ -407,8 +415,9 @@ const [isCustomPurpose, setIsCustomPurpose] = useState(false);
                     department_id: formData.department_id,
                     purpose_name: finalPurpose
                 });
-                // I-update ang local state para mogawas dayon sa datalist sunod
+                // I-update ang local state para mogawas dayon sa dropdown sunod
                 setDepartmentPurposes(prev => [...prev, finalPurpose]);
+                setIsCustomPurpose(false);   // ✅ balik sa dropdown mode
             } catch (err) {
                 console.error("Failed to save new purpose", err);
                 // Dili nato i-block ang pag-create sa ticket kung mo-fail ang pag-save sa purpose list
@@ -548,7 +557,7 @@ const [isCustomPurpose, setIsCustomPurpose] = useState(false);
                                     error={errors.vehicle_id}
                                 />
 
-                                                              <div className="space-y-1.5 md:col-span-2">
+                                <div className="space-y-1.5 md:col-span-2">
                                     <label className="text-sm font-medium text-slate-300 flex items-center gap-2">
                                         <FileText className="h-4 w-4 text-slate-400" /> Purpose <span className="text-red-500">*</span>
                                     </label>
@@ -612,7 +621,7 @@ const [isCustomPurpose, setIsCustomPurpose] = useState(false);
                             </div>
                         </div>
 
-                        {/* ✅ MAP CARD (GIBALIK) */}
+                        {/* ✅ MAP CARD */}
                         <div className="bg-[#121829] border border-slate-800 rounded-2xl p-4 flex flex-col justify-between shadow-lg relative">
                             <div className="flex items-center gap-2 mb-2">
                                 <MapPin className="h-4 w-4 text-blue-500" />
