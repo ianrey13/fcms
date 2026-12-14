@@ -1191,8 +1191,7 @@ const [overrideData, setOverrideData] = useState({
                                 </div>
                                 <div>
                                     <CardTitle className="text-white text-lg">Insights</CardTitle>
-                                    <p className="text-xs text-slate-400 mt-0.5">A plain-language summary of your dashboard</p>
-                                </div>
+                                   
                             </div>
                         </CardHeader>
                         <CardContent className="p-6 space-y-6">
