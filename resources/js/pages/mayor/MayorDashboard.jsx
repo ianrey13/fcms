@@ -741,7 +741,10 @@ filteredTickets.forEach((t) => {
 
     const totalPages = Math.ceil(fuelPriceData.length / itemsPerPage) || 1;
 
-    // ✅ DYNAMIC INSIGHTS GENERATOR
+    // ============================================
+    // ✅ ENHANCED DYNAMIC INSIGHTS GENERATOR
+    // Every insight now has: label, text, why, recommendation
+    // ============================================
     const insights = useMemo(() => {
         if (departmentBudgets.length === 0 && approvedTicketsRaw.length === 0) {
             return [];
@@ -755,6 +758,8 @@ filteredTickets.forEach((t) => {
             generated.push({
                 label: "HIGHEST ALLOCATION",
                 text: `${highestAllocDept.department_name} has the largest budget with ${formatCurrency(highestAllocDept.allocated)} allocated.`,
+                why: "Allocation reflects the annual budget assigned to each department. The highest allocation typically belongs to the department with the most frequent or most expensive trips.",
+                recommendation: "Monitor this department closely — a large allocation means a large share of the fund. Ensure every release has a verified receipt.",
             });
         }
 
@@ -767,6 +772,11 @@ filteredTickets.forEach((t) => {
                 generated.push({
                     label: "HIGHEST UTILIZATION",
                     text: `${highestUtilDept.department_name} leads in fund usage, having spent ${highestUtilDept.utilization.toFixed(1)}% of its allocation.`,
+                    why: "Utilization = spent ÷ allocated. A high percentage means the department is consuming its budget quickly — it may run out before the year ends.",
+                    recommendation:
+                        highestUtilDept.utilization > 85
+                            ? `${highestUtilDept.department_name} is nearing its budget ceiling. Prepare for a supplemental allocation or tighten trip approvals for this department.`
+                            : "Continue monitoring. No immediate action needed unless utilization exceeds 85%.",
                 });
             }
         }
@@ -793,6 +803,8 @@ filteredTickets.forEach((t) => {
             generated.push({
                 label: "MOST ACTIVE",
                 text: `${mostActiveDept} has the highest number of released trips at ${maxTx} transactions.`,
+                why: "Transaction count measures how often a department requests and receives funds. High activity drives both budget consumption and administrative load.",
+                recommendation: "Verify that each of these transactions has a matching gas slip / receipt. High volume is where unreconciled releases are most likely to hide.",
             });
         }
 
@@ -804,14 +816,23 @@ filteredTickets.forEach((t) => {
                     (d.allocated - d.spent) / d.allocated < 0.15,
             );
             if (lowBudgetDept) {
+                const remainingPct = (
+                    ((lowBudgetDept.allocated - lowBudgetDept.spent) /
+                        lowBudgetDept.allocated) *
+                    100
+                ).toFixed(1);
                 generated.push({
                     label: "BUDGET ALERT",
-                    text: `Warning: ${lowBudgetDept.department_name} has critically low remaining funds (below 15% of allocation).`,
+                    text: `Warning: ${lowBudgetDept.department_name} has critically low remaining funds (${remainingPct}% of allocation, below 15%).`,
+                    why: "Remaining = allocated − spent. Below 15% means the department is close to exhausting its annual budget.",
+                    recommendation: `Freeze non-essential trip approvals for ${lowBudgetDept.department_name} or request a supplemental budget before the funds run out.`,
                 });
             } else {
                 generated.push({
                     label: "HEALTHY BUDGET",
                     text: `All departments are maintaining healthy budget levels with more than 15% remaining.`,
+                    why: "Every department's remaining balance is above the 15% safety threshold.",
+                    recommendation: "No action needed. Continue routine monitoring.",
                 });
             }
         }
@@ -872,12 +893,13 @@ filteredTickets.forEach((t) => {
                 generated.push({
                     label: "TOP TRIP PURPOSE",
                     text,
+                    why: "Trip purpose drives recurring fuel cost. The most frequent purpose is the best target for consolidation or policy change.",
+                    recommendation: `Consider batching or consolidating "${topPurpose.label}" trips to reduce fuel use, or negotiate a fuel rate for that route.`,
                 });
             }
         }
 
         // ✅ 6. FUEL BALANCE (all vehicles across departments)
-        // Vehicles come from trips' vehicle data if available
         const vehicleMap = new Map();
         approvedTicketsRaw.forEach((t) => {
             const v = t.vehicle;
@@ -920,6 +942,126 @@ filteredTickets.forEach((t) => {
                 generated.push({
                     label: "FUEL BALANCE",
                     text,
+                    why: "Fuel balance = recorded fuel in minus computed fuel out based on distance ÷ reference efficiency. Critical vehicles are at risk of mid-trip fuel shortage.",
+                    recommendation:
+                        critical > 0
+                            ? "Approve refueling for critical vehicles before dispatching them on new trips."
+                            : "No immediate refueling needed. Keep recording gas slips to keep balances accurate.",
+                });
+            }
+        }
+
+        // ============================================
+        // ✅ 7. NEW — DISBURSEMENT RECONCILIATION
+        // (Direct equivalent of the salon's "Revenue" insight)
+        // ============================================
+        if (approvedTicketsRaw.length > 0) {
+            const releasedTickets = approvedTicketsRaw.filter(
+                (t) =>
+                    t.status !== "rejected" &&
+                    parseFloat(t.amount_released) > 0,
+            );
+            const releasedTotal = releasedTickets.reduce(
+                (sum, t) => sum + (parseFloat(t.amount_released) || 0),
+                0,
+            );
+
+            const verifiedTickets = releasedTickets.filter(
+                (t) =>
+                    t.actual_fuel_cost &&
+                    parseFloat(t.actual_fuel_cost) > 0,
+            );
+            const verifiedTotal = verifiedTickets.reduce(
+                (sum, t) => sum + (parseFloat(t.actual_fuel_cost) || 0),
+                0,
+            );
+
+            const unverifiedCount =
+                releasedTickets.length - verifiedTickets.length;
+            const unverifiedTotal = Math.max(
+                0,
+                releasedTotal - verifiedTotal,
+            );
+
+            if (releasedTickets.length === 0) {
+                generated.push({
+                    label: "DISBURSEMENT RECONCILIATION",
+                    text: "No funds have been released yet, so there is no spending to reconcile.",
+                    why: "Reconciliation compares funds released against verified actual fuel cost. Without releases, there is nothing to compare.",
+                    recommendation: "Once funds are released, ensure receipts are uploaded so the actual cost can be verified.",
+                });
+            } else if (unverifiedCount > 0) {
+                generated.push({
+                    label: "DISBURSEMENT RECONCILIATION",
+                    text: `⚠️ ${formatCurrency(unverifiedTotal)} across ${unverifiedCount} ${unverifiedCount === 1 ? "ticket" : "tickets"} has been released but not yet verified. ${verifiedTickets.length} of ${releasedTickets.length} tickets are verified (${Math.round((verifiedTickets.length / releasedTickets.length) * 100)}%).`,
+                    why: "Funds released are only reconciled when an actual fuel receipt is uploaded and verified. Unverified releases mean money has left the fund but the actual spend is not recorded — the ledger is incomplete.",
+                    recommendation:
+                        "Follow up with GSO to upload and verify gas slips for the unverified tickets so the fund ledger reflects actual spend.",
+                });
+            } else {
+                generated.push({
+                    label: "DISBURSEMENT RECONCILIATION",
+                    text: `All ${releasedTickets.length} released ${releasedTickets.length === 1 ? "ticket has" : "tickets have"} verified receipts totaling ${formatCurrency(verifiedTotal)}.`,
+                    why: "Every released ticket has a matching verified actual fuel cost, so the fund ledger is fully reconciled.",
+                    recommendation: "No action needed. Reconciliation is complete.",
+                });
+            }
+        }
+
+        // ============================================
+        // ✅ 8. NEW — PENDING ACKNOWLEDGMENT
+        // (Direct equivalent of the salon's "Pending Appointments" insight)
+        // ============================================
+        if (approvedTicketsRaw.length > 0) {
+            const notRejected = approvedTicketsRaw.filter(
+                (t) => t.status !== "rejected",
+            );
+            const totalCount = notRejected.length;
+
+            const fundsIssuedCount = notRejected.filter(
+                (t) => t.status === "funds_issued",
+            ).length;
+            const acknowledgedCount = notRejected.filter(
+                (t) => t.status === "acknowledged",
+            ).length;
+            const inTransitCount = notRejected.filter(
+                (t) => t.status === "in_transit",
+            ).length;
+            const completedCount = notRejected.filter((t) =>
+                [
+                    "completed",
+                    "closed",
+                    "pending_gso_validation",
+                    "pending_reconciliation",
+                ].includes(t.status),
+            ).length;
+
+            const pendingAck = fundsIssuedCount;
+
+            if (totalCount === 0) {
+                generated.push({
+                    label: "FUND RELEASE STATUS",
+                    text: "No active fund releases on record.",
+                    why: "Tickets appear here once the Mayor's Office approves and releases funds.",
+                    recommendation: "No action needed until new tickets are approved.",
+                });
+            } else {
+                const ackPct = Math.round((acknowledgedCount / totalCount) * 100);
+                let text = `There are ${totalCount} active ${totalCount === 1 ? "ticket" : "tickets"} on record: ${completedCount} completed, ${inTransitCount} in transit, ${acknowledgedCount} acknowledged (${ackPct}%), and ${fundsIssuedCount} funds issued but not yet acknowledged.`;
+
+                let why =
+                    "A ticket is 'acknowledged' only after the department confirms receipt of the released funds. Tickets still in 'funds_issued' are waiting for that confirmation.";
+
+                let rec =
+                    pendingAck > 0
+                        ? `Follow up with the ${pendingAck} ${pendingAck === 1 ? "department that has" : "departments that have"} not yet acknowledged receipt. Unconfirmed releases are more likely to be delayed, lost, or misused.`
+                        : "All released funds have been acknowledged. Continue monitoring in-transit trips until completion.";
+
+                generated.push({
+                    label: "FUND RELEASE STATUS",
+                    text,
+                    why,
+                    recommendation: rec,
                 });
             }
         }
@@ -1479,7 +1621,7 @@ const calendarData = useMemo(() => {
                 </Card>
             </div>
 
-            {/* ✅ SMART INSIGHTS SECTION */}
+            {/* ✅ SMART INSIGHTS SECTION (label + text + why + recommendation) */}
             {insights.length > 0 && (
                 <div className="mb-6">
                     <Card className="bg-[#121829] border border-slate-800 rounded-2xl shadow-lg p-6">
@@ -1497,15 +1639,31 @@ const calendarData = useMemo(() => {
                             </div>
                         </div>
 
-                        <div className="space-y-4">
+                        <div className="space-y-5">
                             {insights.map((insight, idx) => (
-                                <div key={idx} className="flex flex-col gap-1">
+                                <div key={idx} className="flex flex-col gap-1.5">
                                     <h4 className="text-[10px] font-bold text-blue-400 uppercase tracking-wider">
                                         {insight.label}
                                     </h4>
                                     <p className="text-sm text-slate-300 leading-relaxed">
                                         {insight.text}
                                     </p>
+                                    {insight.why && (
+                                        <p className="text-xs text-slate-400 leading-relaxed">
+                                            <span className="text-slate-500 font-semibold">
+                                                Why:{" "}
+                                            </span>
+                                            {insight.why}
+                                        </p>
+                                    )}
+                                    {insight.recommendation && (
+                                        <p className="text-xs text-emerald-300/80 leading-relaxed">
+                                            <span className="text-emerald-400 font-semibold">
+                                                Recommendation:{" "}
+                                            </span>
+                                            {insight.recommendation}
+                                        </p>
+                                    )}
                                 </div>
                             ))}
                         </div>
